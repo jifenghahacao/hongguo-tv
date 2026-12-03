@@ -182,6 +182,10 @@ type hongguoClient struct {
 	userAgent                   string
 	internalPlayback            func(context.Context, string, string, string, bool) (PlayInfo, error)
 	internalPlaybackContentType func(context.Context, string, string, string, bool, string) (PlayInfo, error)
+	// directorySession supplies the persistent account session (cookies
+	// included) for the series directory preload call, which now rejects
+	// anonymous identities with HTTP 200 + empty body.
+	directorySession func() accountSession
 }
 
 func newHongguoClient() *hongguoClient {

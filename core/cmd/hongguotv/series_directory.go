@@ -45,17 +45,40 @@ func (c *hongguoClient) SeriesDetail(ctx context.Context, seriesID string) (Seri
 	if webErr == nil && completeSeriesDirectory(web.Drama) {
 		return web, nil
 	}
-	// Public metadata uses an independent anonymous identity. Do not borrow
-	// account cookies or consume an identity belonging to playback resolution.
-	client := newPassportClient(accountSession{DeviceID: miniReelRandomID(), InstallID: miniReelRandomID(), Cookies: map[string]string{}})
-	client.base = c.apiBase
-	client.http.Transport = c.httpClient.Transport
-	payload, err := client.cloudJSON(ctx, "/novel/player/multi_video_detail/preload/v1", http.MethodPost, nil, map[string]any{
-		"dr_scene": "preload", "series_id": seriesID,
-		"biz_param": map[string]any{"detail_page_version": 0, "disable_digg_stat": false, "disable_video_relate_book": false, "need_all_video_definition": false, "need_mp4_align": false, "source": 7, "use_os_player": false, "use_server_dns": false},
-	})
-	if err != nil {
-		return SeriesDetailResult{}, err
+	// The preload endpoint rejects fresh one-shot identities (and even
+	// registered anonymous devices) with HTTP 200 + empty body, while it keeps
+	// serving the persistent logged-in session. Try that session first, then
+	// rotate random fallbacks the same way postSignedJSON already does.
+	sessions := make([]accountSession, 0, 4)
+	if c.directorySession != nil {
+		if s := c.directorySession(); validID(s.DeviceID) && validID(s.InstallID) {
+			sessions = append(sessions, s)
+		}
+	}
+	for i := 0; i < 3; i++ {
+		sessions = append(sessions, accountSession{DeviceID: miniReelRandomID(), InstallID: miniReelRandomID(), Cookies: map[string]string{}})
+	}
+	var payload map[string]any
+	var err error
+	for i, session := range sessions {
+		client := newPassportClient(session)
+		client.base = c.apiBase
+		client.http.Transport = c.httpClient.Transport
+		payload, err = client.cloudJSON(ctx, "/novel/player/multi_video_detail/preload/v1", http.MethodPost, nil, map[string]any{
+			"dr_scene": "preload", "series_id": seriesID,
+			"biz_param": map[string]any{"detail_page_version": 0, "disable_digg_stat": false, "disable_video_relate_book": false, "need_all_video_definition": false, "need_mp4_align": false, "source": 7, "use_os_player": false, "use_server_dns": false},
+		})
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, errPassportEmptyResponse) || i == len(sessions)-1 {
+			return SeriesDetailResult{}, err
+		}
+		select {
+		case <-ctx.Done():
+			return SeriesDetailResult{}, ctx.Err()
+		case <-time.After(120 * time.Millisecond):
+		}
 	}
 	app, err := parseAppSeriesDirectory(payload, seriesID)
 	if err != nil {

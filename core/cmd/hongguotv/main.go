@@ -133,6 +133,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("prepare account: %v", err)
 	}
+	s.hongguo.directorySession = s.accounts.directorySession
 	go s.accounts.run(ctx)
 	if err := ensureMiniReelRoot(); err != nil {
 		// Account and browsing pages remain usable; playback retries initialization.

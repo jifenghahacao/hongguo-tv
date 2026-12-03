@@ -65,6 +65,17 @@ func (m *accountManager) listClient(requireLogin bool) (*passportClient, uint64,
 	return c, m.generation, nil
 }
 
+// directorySession is the identity for the series directory preload call. That
+// endpoint now rejects anonymous callers (registered or not) with HTTP 200 +
+// empty body, while the same call keeps succeeding for logged-in sessions in
+// library sync. So the persistent session is passed through as-is, cookies
+// included.
+func (m *accountManager) directorySession() accountSession {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return cloneAccountSession(m.disk.Session)
+}
+
 func (m *accountManager) ensureDeviceRegistered(ctx context.Context, c *passportClient, generation uint64) error {
 	m.deviceMu.Lock()
 	defer m.deviceMu.Unlock()
