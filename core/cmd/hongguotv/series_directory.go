@@ -45,10 +45,9 @@ func (c *hongguoClient) SeriesDetail(ctx context.Context, seriesID string) (Seri
 	if webErr == nil && completeSeriesDirectory(web.Drama) {
 		return web, nil
 	}
-	// The preload endpoint rejects fresh one-shot identities (and even
-	// registered anonymous devices) with HTTP 200 + empty body, while it keeps
-	// serving the persistent logged-in session. Try that session first, then
-	// rotate random fallbacks the same way postSignedJSON already does.
+	// Fresh one-shot identities are increasingly rejected. Try
+	// the persistent (registered) device identity first, then rotate random
+	// fallbacks the same way postSignedJSON already does.
 	sessions := make([]accountSession, 0, 4)
 	if c.directorySession != nil {
 		if s := c.directorySession(); validID(s.DeviceID) && validID(s.InstallID) {
@@ -61,12 +60,13 @@ func (c *hongguoClient) SeriesDetail(ctx context.Context, seriesID string) (Seri
 	var payload map[string]any
 	var err error
 	for i, session := range sessions {
-		// The account sync host (api5-normal-lq) still serves preload for
-		// logged-in sessions, while the hongguo apiBase host rejects it with
-		// an empty body.
+		// Hongguo now rejects the preload endpoint for anonymous callers
+		// (HTTP 200 + empty body, registered device or not), but the plain
+		// multi_video_detail endpoint on the same passport host still serves
+		// the complete ordered directory without a login.
 		client := newPassportClient(session)
 		client.base = c.passportBase
-		payload, err = client.cloudJSON(ctx, "/novel/player/multi_video_detail/preload/v1", http.MethodPost, nil, map[string]any{
+		payload, err = client.cloudJSON(ctx, "/novel/player/multi_video_detail/v1", http.MethodPost, nil, map[string]any{
 			"dr_scene": "preload", "series_id": seriesID,
 			"biz_param": map[string]any{"detail_page_version": 0, "disable_digg_stat": false, "disable_video_relate_book": false, "need_all_video_definition": false, "need_mp4_align": false, "source": 7, "use_os_player": false, "use_server_dns": false},
 		})

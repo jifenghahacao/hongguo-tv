@@ -3,6 +3,11 @@
 版本号规则：`主.次.修订`（对应 GitHub Release tag `v<版本>`，`android/app/build.gradle` 里的 `appVersion`）。
 每次发版运行 `scripts/release_android.ps1`：构建签名 APK → 发布 GitHub Release（附安装包与本版本说明）→ 更新 `update.json` 推送通道。已安装的用户会在启动时（每天最多一次）或「我的 → 检查更新」收到提示并自动下载安装。
 
+## v1.0.19（2026-12-03）
+
+### 修复
+- 详情页"该集暂无片源"（真机定位）：红果已对匿名身份关闭剧集预加载接口，改用其对匿名仍完整开放的 `multi_video_detail` 接口获取全部剧集，无需登录即可观看
+
 ## v1.0.18（2026-12-03）
 
 ### 修复

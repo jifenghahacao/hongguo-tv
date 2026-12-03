@@ -156,7 +156,7 @@ func TestSeriesDirectoryRepairsPreviewAndPreservesMetadata(t *testing.T) {
 					io.WriteString(w, directoryWebPage(vids))
 					return
 				}
-				if r.URL.Path != "/novel/player/multi_video_detail/preload/v1" {
+				if r.URL.Path != "/novel/player/multi_video_detail/v1" {
 					t.Errorf("unexpected path %s", r.URL.Path)
 					w.WriteHeader(404)
 					return
@@ -217,7 +217,7 @@ func TestSeriesDirectoryCancellationStopsFallback(t *testing.T) {
 					io.WriteString(w, directoryWebPage([]string{"v1_preview"}))
 					return
 				}
-				if strings.Contains(r.URL.Path, "preload") {
+				if strings.Contains(r.URL.Path, "multi_video_detail") {
 					reads.Add(1)
 				}
 				io.Copy(io.Discard, r.Body)
