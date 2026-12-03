@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 117,
-  "version_name": "1.0.17",
+  "version_code": 118,
+  "version_name": "1.0.18",
   "min_sdk": 23,
-  "size": 19963481,
-  "sha256": "2627ea8ddd2740c95d3a21ef46a391018266391a04e6423a42c2835503afeb21",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.17/hongguo-tv-1.0.17.apk",
-  "release_notes": "### 修复\n- 详情页点剧集仍提示\"该集暂无片源\"（首页正常）：红果剧集预加载接口开始拒绝匿名身份（返回空响应），现改用已登录账号会话请求，并保留随机身份轮换兜底",
-  "published_at": "2026-12-03T12:51:33.443205+00:00"
+  "size": 19963296,
+  "sha256": "e82a80f350ff15564d0d1542bb98245d186213b76bc13aa1d52c40a39212f672",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.18/hongguo-tv-1.0.18.apk",
+  "release_notes": "### 修复\n- 详情页\"该集暂无片源\"续：剧集预加载请求改用与历史/收藏同步相同的上游主机（该主机对登录账号持续放行，此前使用的另一主机即使带登录态也返回空响应）",
+  "published_at": "2026-12-03T13:18:52.366599+00:00"
 }
