@@ -189,6 +189,9 @@ type hongguoClient struct {
 	// passportBase is the host the account library sync uses and that still
 	// serves the series directory preload for logged-in sessions.
 	passportBase string
+	// directoryEndpoints supplies the remotely hot-reloaded candidate chain
+	// for the series directory (protocol.json); nil falls back to defaults.
+	directoryEndpoints func(context.Context) []directoryEndpoint
 }
 
 func newHongguoClient() *hongguoClient {

@@ -44,6 +44,7 @@ type server struct {
 	playCacheStore       *playCacheStore
 	searchDiscoveryCache searchDiscoveryCache
 	announcementsService *announcementService
+	protocolService      *protocolService
 }
 
 type statusResponse struct {
@@ -134,6 +135,8 @@ func main() {
 		log.Fatalf("prepare account: %v", err)
 	}
 	s.hongguo.directorySession = s.accounts.directorySession
+	s.protocolService = newProtocolService(*dataDir, nil)
+	s.hongguo.directoryEndpoints = s.protocolService.endpointsFor
 	go s.accounts.run(ctx)
 	if err := ensureMiniReelRoot(); err != nil {
 		// Account and browsing pages remain usable; playback retries initialization.

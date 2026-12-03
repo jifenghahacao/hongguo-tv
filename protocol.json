@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "directory": [
+    {
+      "id": "multi_video_detail",
+      "host": "passport",
+      "method": "POST",
+      "path": "/novel/player/multi_video_detail/v1",
+      "parser": "app",
+      "order": 10,
+      "enabled": true,
+      "body": {
+        "dr_scene": "preload",
+        "series_id": "{{series_id}}",
+        "biz_param": {
+          "detail_page_version": 0,
+          "disable_digg_stat": false,
+          "disable_video_relate_book": false,
+          "need_all_video_definition": false,
+          "need_mp4_align": false,
+          "source": 7,
+          "use_os_player": false,
+          "use_server_dns": false
+        }
+      }
+    },
+    {
+      "id": "multi_video_detail_api",
+      "host": "api",
+      "method": "POST",
+      "path": "/novel/player/multi_video_detail/v1",
+      "parser": "app",
+      "order": 20,
+      "enabled": true,
+      "body": {
+        "dr_scene": "preload",
+        "series_id": "{{series_id}}",
+        "biz_param": {
+          "detail_page_version": 0,
+          "disable_digg_stat": false,
+          "disable_video_relate_book": false,
+          "need_all_video_definition": false,
+          "need_mp4_align": false,
+          "source": 7,
+          "use_os_player": false,
+          "use_server_dns": false
+        }
+      }
+    },
+    {
+      "id": "multi_video_detail_player",
+      "host": "passport",
+      "method": "POST",
+      "path": "/novel/player/multi_video_detail/player/v1",
+      "parser": "app",
+      "order": 30,
+      "enabled": true,
+      "body": {
+        "dr_scene": "player",
+        "series_id": "{{series_id}}",
+        "biz_param": {
+          "detail_page_version": 0,
+          "disable_digg_stat": false,
+          "disable_video_relate_book": false,
+          "need_all_video_definition": false,
+          "need_mp4_align": false,
+          "source": 7,
+          "use_os_player": false,
+          "use_server_dns": false
+        }
+      }
+    },
+    {
+      "id": "video_detail",
+      "host": "passport",
+      "method": "POST",
+      "path": "/novel/player/video_detail/v1",
+      "parser": "vidlist",
+      "order": 40,
+      "enabled": true,
+      "body": {
+        "series_id": "{{series_id}}",
+        "biz_param": {
+          "caller_scene": "single_col",
+          "detail_page_version": 0,
+          "need_all_video_definition": false,
+          "source": 4,
+          "use_os_player": false,
+          "use_server_dns": false,
+          "video_id_type": 1
+        }
+      }
+    },
+    {
+      "id": "all_items",
+      "host": "api",
+      "method": "GET",
+      "path": "/reading/bookapi/directory/all_items/v/",
+      "parser": "items",
+      "order": 50,
+      "enabled": true,
+      "query": {
+        "book_id": "{{series_id}}",
+        "need_version": "true"
+      }
+    }
+  ]
+}

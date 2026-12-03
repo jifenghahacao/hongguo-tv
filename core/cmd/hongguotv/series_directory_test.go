@@ -156,22 +156,25 @@ func TestSeriesDirectoryRepairsPreviewAndPreservesMetadata(t *testing.T) {
 					io.WriteString(w, directoryWebPage(vids))
 					return
 				}
-				if r.URL.Path != "/novel/player/multi_video_detail/v1" {
+				switch r.URL.Path {
+				case "/novel/player/multi_video_detail/v1":
+					reads.Add(1)
+					var body map[string]any
+					if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || body["series_id"] != directoryFixtureID || body["dr_scene"] != "preload" || r.Header.Get("X-Gorgon") == "" || r.Header.Get("X-Medusa") == "" || r.Header.Get("Cookie") != "" {
+						t.Error("invalid signed anonymous directory request")
+					}
+					if mode == "app-down" {
+						io.WriteString(w, `{"code":0,"data":{}}`)
+						return
+					}
+					b, _ := json.Marshal(directoryFixture(t))
+					w.Write(b)
+				case "/novel/player/multi_video_detail/player/v1", "/novel/player/video_detail/v1", "/reading/bookapi/directory/all_items/v/":
+					io.WriteString(w, `{"code":0,"data":{}}`)
+				default:
 					t.Errorf("unexpected path %s", r.URL.Path)
 					w.WriteHeader(404)
-					return
 				}
-				reads.Add(1)
-				var body map[string]any
-				if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || body["series_id"] != directoryFixtureID || body["dr_scene"] != "preload" || r.Header.Get("X-Gorgon") == "" || r.Header.Get("X-Medusa") == "" || r.Header.Get("Cookie") != "" {
-					t.Error("invalid signed anonymous directory request")
-				}
-				if mode == "app-down" {
-					io.WriteString(w, `{"code":0,"data":{}}`)
-					return
-				}
-				b, _ := json.Marshal(directoryFixture(t))
-				w.Write(b)
 			}))
 			defer s.Close()
 			c := newHongguoClient()
@@ -252,5 +255,142 @@ func TestSeriesDirectoryCancellationStopsFallback(t *testing.T) {
 				t.Fatal("cancel started App fallback")
 			}
 		})
+	}
+}
+
+func TestSeriesDirectoryFallsBackToApiHost(t *testing.T) {
+	passport := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/detail" {
+			io.WriteString(w, directoryWebPage([]string{"v1_preview"}))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer passport.Close()
+	var apiHits atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		apiHits.Add(1)
+		b, _ := json.Marshal(directoryFixture(t))
+		w.Write(b)
+	}))
+	defer api.Close()
+	c := newHongguoClient()
+	c.webBase, c.passportBase, c.apiBase, c.httpClient = passport.URL, passport.URL, api.URL, passport.Client()
+	d, err := c.SeriesDetail(context.Background(), directoryFixtureID)
+	if err != nil || len(d.Episodes) != 5 || d.VidList[4] != "9000000000000000015" || apiHits.Load() == 0 {
+		t.Fatalf("api host fallback failed: %+v err=%v hits=%d", d, err, apiHits.Load())
+	}
+}
+
+func TestSeriesDirectoryFallsBackToPlayerEndpoint(t *testing.T) {
+	var playerHits, primaryHits atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/detail":
+			io.WriteString(w, directoryWebPage([]string{"v1_preview"}))
+		case "/novel/player/multi_video_detail/v1":
+			primaryHits.Add(1)
+			io.WriteString(w, `{"code":0,"data":{}}`)
+		case "/novel/player/multi_video_detail/player/v1":
+			playerHits.Add(1)
+			b, _ := json.Marshal(directoryFixture(t))
+			w.Write(b)
+		default:
+			io.WriteString(w, `{"code":0,"data":{}}`)
+		}
+	}))
+	defer s.Close()
+	c := newHongguoClient()
+	c.webBase, c.apiBase, c.passportBase, c.httpClient = s.URL, s.URL, s.URL, s.Client()
+	d, err := c.SeriesDetail(context.Background(), directoryFixtureID)
+	if err != nil || len(d.Episodes) != 5 || playerHits.Load() != 1 || primaryHits.Load() != 2 {
+		t.Fatalf("player endpoint fallback failed: %+v err=%v player=%d primary=%d", d, err, playerHits.Load(), primaryHits.Load())
+	}
+}
+
+func TestSeriesDirectoryUsesRemoteProtocolOverride(t *testing.T) {
+	var hits atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/detail":
+			io.WriteString(w, directoryWebPage([]string{"v1_preview"}))
+		case "/custom/directory":
+			hits.Add(1)
+			var body map[string]any
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body["series_id"] != directoryFixtureID {
+				t.Error("placeholder not substituted in remote endpoint body")
+			}
+			b, _ := json.Marshal(directoryFixture(t))
+			w.Write(b)
+		default:
+			t.Errorf("unexpected path %s after protocol override", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer s.Close()
+	c := newHongguoClient()
+	c.webBase, c.apiBase, c.passportBase, c.httpClient = s.URL, s.URL, s.URL, s.Client()
+	c.directoryEndpoints = func(context.Context) []directoryEndpoint {
+		return []directoryEndpoint{{ID: "custom", Host: "passport", Method: http.MethodPost, Path: "/custom/directory", Body: map[string]any{"series_id": "{{series_id}}"}, Parser: "app"}}
+	}
+	d, err := c.SeriesDetail(context.Background(), directoryFixtureID)
+	if err != nil || len(d.Episodes) != 5 || hits.Load() != 1 {
+		t.Fatalf("remote protocol override failed: %+v err=%v hits=%d", d, err, hits.Load())
+	}
+}
+
+func TestParseVidListSeriesDirectory(t *testing.T) {
+	build := func(vids ...string) map[string]any {
+		list := make([]any, 0, len(vids))
+		for _, id := range vids {
+			list = append(list, id)
+		}
+		return map[string]any{"code": json.Number("0"), "data": map[string]any{"video_data": map[string]any{
+			"series_id_str": directoryFixtureID, "vid_list": list,
+		}}}
+	}
+	full := build("9000000000000000011", "9000000000000000012", "9000000000000000013", "9000000000000000014", "9000000000000000015")
+	d, err := parseVidListSeriesDirectory(full, directoryFixtureID, 5)
+	if err != nil || len(d.VidList) != 5 || d.Vid != "9000000000000000011" || d.Episodes[2].Index != 3 {
+		t.Fatalf("valid vid_list rejected: %+v err=%v", d, err)
+	}
+	if _, err := parseVidListSeriesDirectory(build("9000000000000000011", "9000000000000000012"), directoryFixtureID, 5); err == nil {
+		t.Fatal("partial preview accepted as complete directory")
+	}
+	if _, err := parseVidListSeriesDirectory(build("9000000000000000011", "v1_opaque"), directoryFixtureID, 0); err == nil {
+		t.Fatal("opaque vid accepted")
+	}
+	foreign := build("9000000000000000011")
+	foreign["data"].(map[string]any)["video_data"].(map[string]any)["series_id_str"] = "9000000000000000002"
+	if _, err := parseVidListSeriesDirectory(foreign, directoryFixtureID, 0); err == nil {
+		t.Fatal("foreign series accepted")
+	}
+	mismatch := build("9000000000000000011")
+	mismatch["data"].(map[string]any)["video_data"].(map[string]any)["episode_cnt"] = json.Number("9")
+	if _, err := parseVidListSeriesDirectory(mismatch, directoryFixtureID, 0); err == nil {
+		t.Fatal("episode count mismatch accepted")
+	}
+}
+
+func TestParseItemsSeriesDirectory(t *testing.T) {
+	rows := func(ids ...string) map[string]any {
+		list := make([]any, 0, len(ids))
+		for _, id := range ids {
+			list = append(list, map[string]any{"item_id": id})
+		}
+		return map[string]any{"code": json.Number("0"), "data": map[string]any{"item_data_list": list}}
+	}
+	d, err := parseItemsSeriesDirectory(rows("9000000000000000011", "9000000000000000012"), directoryFixtureID, 2)
+	if err != nil || len(d.VidList) != 2 || d.VidList[1] != "9000000000000000012" || d.Episodes[0].Title != "第1集" {
+		t.Fatalf("valid item list rejected: %+v err=%v", d, err)
+	}
+	if _, err := parseItemsSeriesDirectory(rows("9000000000000000011"), directoryFixtureID, 5); err == nil {
+		t.Fatal("count mismatch accepted")
+	}
+	if _, err := parseItemsSeriesDirectory(rows("9000000000000000011", "9000000000000000011"), directoryFixtureID, 0); err == nil {
+		t.Fatal("duplicate item accepted")
+	}
+	if _, err := parseItemsSeriesDirectory(map[string]any{"code": json.Number("0"), "data": map[string]any{}}, directoryFixtureID, 0); err == nil {
+		t.Fatal("missing item list accepted")
 	}
 }
