@@ -61,9 +61,11 @@ func (c *hongguoClient) SeriesDetail(ctx context.Context, seriesID string) (Seri
 	var payload map[string]any
 	var err error
 	for i, session := range sessions {
+		// The account sync host (api5-normal-lq) still serves preload for
+		// logged-in sessions, while the hongguo apiBase host rejects it with
+		// an empty body.
 		client := newPassportClient(session)
-		client.base = c.apiBase
-		client.http.Transport = c.httpClient.Transport
+		client.base = c.passportBase
 		payload, err = client.cloudJSON(ctx, "/novel/player/multi_video_detail/preload/v1", http.MethodPost, nil, map[string]any{
 			"dr_scene": "preload", "series_id": seriesID,
 			"biz_param": map[string]any{"detail_page_version": 0, "disable_digg_stat": false, "disable_video_relate_book": false, "need_all_video_definition": false, "need_mp4_align": false, "source": 7, "use_os_player": false, "use_server_dns": false},

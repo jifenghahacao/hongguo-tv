@@ -186,6 +186,9 @@ type hongguoClient struct {
 	// included) for the series directory preload call, which now rejects
 	// anonymous identities with HTTP 200 + empty body.
 	directorySession func() accountSession
+	// passportBase is the host the account library sync uses and that still
+	// serves the series directory preload for logged-in sessions.
+	passportBase string
 }
 
 func newHongguoClient() *hongguoClient {
@@ -196,6 +199,7 @@ func newHongguoClient() *hongguoClient {
 		apiBase:                     apiBase,
 		webBase:                     webBase,
 		userAgent:                   envOr("HONGGUO_USER_AGENT", defaultHongguoUA),
+		passportBase:                envOr("HONGGUO_PASSPORT_BASE", passportAPI),
 		internalPlayback:            embeddedMiniReelPlayInfo,
 		internalPlaybackContentType: embeddedMiniReelPlayInfoContentType,
 	}

@@ -104,7 +104,7 @@ func TestSeriesDirectoryPreservesNotYetReleasedDetails(t *testing.T) {
 	}))
 	defer s.Close()
 	c := newHongguoClient()
-	c.webBase, c.apiBase, c.httpClient = s.URL, s.URL, s.Client()
+	c.webBase, c.apiBase, c.passportBase, c.httpClient = s.URL, s.URL, s.URL, s.Client()
 	d, err = c.SeriesDetail(context.Background(), directoryFixtureID)
 	if err != nil || d.EpisodeCount != 0 || len(d.Episodes) != 0 || d.Title != "网页片名" {
 		t.Fatalf("empty upcoming web detail rejected: %v", err)
@@ -119,7 +119,7 @@ func TestSeriesDirectoryRejectsWrongWebsiteIdentity(t *testing.T) {
 	}))
 	defer s.Close()
 	c := newHongguoClient()
-	c.webBase, c.apiBase, c.httpClient = s.URL, s.URL, s.Client()
+	c.webBase, c.apiBase, c.passportBase, c.httpClient = s.URL, s.URL, s.URL, s.Client()
 	_, err := c.SeriesDetail(context.Background(), directoryFixtureID)
 	if !errors.Is(err, errSeriesDetailIdentity) || reads.Load() != 1 {
 		t.Fatal("wrong detail identity was mixed with an App directory")
@@ -177,6 +177,7 @@ func TestSeriesDirectoryRepairsPreviewAndPreservesMetadata(t *testing.T) {
 			c := newHongguoClient()
 			c.webBase = s.URL
 			c.apiBase = s.URL
+			c.passportBase = s.URL
 			c.httpClient = s.Client()
 			d, err := c.SeriesDetail(context.Background(), directoryFixtureID)
 			if mode == "app-down" {
@@ -231,6 +232,7 @@ func TestSeriesDirectoryCancellationStopsFallback(t *testing.T) {
 			c := newHongguoClient()
 			c.webBase = s.URL
 			c.apiBase = s.URL
+			c.passportBase = s.URL
 			c.httpClient = s.Client()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
