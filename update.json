@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 119,
-  "version_name": "1.0.19",
+  "version_code": 120,
+  "version_name": "1.0.20",
   "min_sdk": 23,
-  "size": 19962922,
-  "sha256": "9c515f9d6d4e1e13efe0d0aef5ef5f040b4dccb4eeeff93e25cf43f430b03417",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.19/hongguo-tv-1.0.19.apk",
-  "release_notes": "### 修复\n- 详情页\"该集暂无片源\"（真机定位）：红果已对匿名身份关闭剧集预加载接口，改用其对匿名仍完整开放的 `multi_video_detail` 接口获取全部剧集，无需登录即可观看",
-  "published_at": "2026-12-03T13:35:03.727512+00:00"
+  "size": 19987102,
+  "sha256": "8370ebf1754d03832b12c85c27cc1a11384ca9dacb32404dcbb17778b4169ded",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.20/hongguo-tv-1.0.20.apk",
+  "release_notes": "### 新增\n- 剧集目录多端点容灾：内置 5 条获取全部剧集的候选通道（multi_video_detail 双主机、player 变体、video_detail、bookapi all_items），任一通道被红果关闭时自动切换下一条，不再单点失效\n- 协议热配置：新增 `protocol.json` 远程端点清单，目录接口变更后可直接更新该文件生效（支持增删端点、调整顺序、启用/禁用），无需重新打包发版；拉取失败时沿用最近一次成功配置\n\n### 优化\n- 空响应视为身份问题轮换设备重试，响应结构异常视为接口变更立即切换候选端点，详情页加载更快定位可用通道",
+  "published_at": "2026-12-03T13:49:09.641840+00:00"
 }
