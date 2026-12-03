@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 118,
-  "version_name": "1.0.18",
+  "version_code": 119,
+  "version_name": "1.0.19",
   "min_sdk": 23,
-  "size": 19963296,
-  "sha256": "e82a80f350ff15564d0d1542bb98245d186213b76bc13aa1d52c40a39212f672",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.18/hongguo-tv-1.0.18.apk",
-  "release_notes": "### 修复\n- 详情页\"该集暂无片源\"续：剧集预加载请求改用与历史/收藏同步相同的上游主机（该主机对登录账号持续放行，此前使用的另一主机即使带登录态也返回空响应）",
-  "published_at": "2026-12-03T13:18:52.366599+00:00"
+  "size": 19962922,
+  "sha256": "9c515f9d6d4e1e13efe0d0aef5ef5f040b4dccb4eeeff93e25cf43f430b03417",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.19/hongguo-tv-1.0.19.apk",
+  "release_notes": "### 修复\n- 详情页\"该集暂无片源\"（真机定位）：红果已对匿名身份关闭剧集预加载接口，改用其对匿名仍完整开放的 `multi_video_detail` 接口获取全部剧集，无需登录即可观看",
+  "published_at": "2026-12-03T13:35:03.727512+00:00"
 }
