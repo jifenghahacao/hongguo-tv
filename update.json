@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 120,
-  "version_name": "1.0.20",
+  "version_code": 121,
+  "version_name": "1.0.21",
   "min_sdk": 23,
-  "size": 19987102,
-  "sha256": "8370ebf1754d03832b12c85c27cc1a11384ca9dacb32404dcbb17778b4169ded",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.20/hongguo-tv-1.0.20.apk",
-  "release_notes": "### 新增\n- 剧集目录多端点容灾：内置 5 条获取全部剧集的候选通道（multi_video_detail 双主机、player 变体、video_detail、bookapi all_items），任一通道被红果关闭时自动切换下一条，不再单点失效\n- 协议热配置：新增 `protocol.json` 远程端点清单，目录接口变更后可直接更新该文件生效（支持增删端点、调整顺序、启用/禁用），无需重新打包发版；拉取失败时沿用最近一次成功配置\n\n### 优化\n- 空响应视为身份问题轮换设备重试，响应结构异常视为接口变更立即切换候选端点，详情页加载更快定位可用通道",
-  "published_at": "2026-12-03T13:49:09.641840+00:00"
+  "size": 19995184,
+  "sha256": "500ca9c97347b4180abdf05b71088e7b76076579870b5ae8fc2396097904f4b5",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.21/hongguo-tv-1.0.21.apk",
+  "release_notes": "### 优化\n- 播放卡顿/缓冲感修复：视频按需读取代理此前每下载 512KB 数据块都要与 CDN 重新建立一次 TCP+TLS 连接，导致播放过程中周期性停顿；现在复用长连接池，并在播放器消费当前块时并行预取下一块，上下集切换与持续播放更顺滑",
+  "published_at": "2026-12-09T15:43:44.892158+00:00"
 }
