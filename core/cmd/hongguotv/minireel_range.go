@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sort"
 	"strconv"
@@ -318,6 +319,36 @@ func miniReelDoRange(ctx context.Context, target string, start, end int64, etag 
 	return miniReelDoRangeWithTimeout(ctx, target, start, end, etag, 45*time.Second)
 }
 
+// Playback fetches one 512KB chunk after another from the same CDN host.
+// A fresh http.Client per chunk forced a new TCP+TLS handshake every time,
+// which showed up as periodic buffering during playback. One pooled client
+// keeps connections warm; the per-request deadline moves to the context and
+// is released when the body is closed.
+var miniReelRangeClient = &http.Client{
+	Transport: &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: time.Second,
+		ForceAttemptHTTP2:     true,
+	},
+}
+
+type miniReelRangeBody struct {
+	io.Reader
+	close  sync.Once
+	cancel context.CancelFunc
+}
+
+func (b *miniReelRangeBody) Close() error {
+	err := b.Reader.(io.Closer).Close()
+	b.close.Do(b.cancel)
+	return err
+}
+
 func miniReelDoRangeWithTimeout(ctx context.Context, target string, start, end int64, etag string, timeout time.Duration) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
@@ -331,7 +362,15 @@ func miniReelDoRangeWithTimeout(ctx context.Context, target string, start, end i
 	if etag != "" {
 		req.Header.Set("If-Range", etag)
 	}
-	return (&http.Client{Timeout: timeout}).Do(req)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	req = req.WithContext(ctx)
+	response, err := miniReelRangeClient.Do(req)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	response.Body = &miniReelRangeBody{Reader: response.Body, cancel: cancel}
+	return response, nil
 }
 
 func validMiniReelRangeETag(etag string) bool {
@@ -585,16 +624,45 @@ func miniReelRangeChunkEnd(start, requestedEnd int64) int64 {
 }
 
 func writeMiniReelRangeRemainder(w http.ResponseWriter, r *http.Request, source *miniReelRangeSource, start, end int64) {
-	for start <= end {
-		chunkEnd := miniReelRangeChunkEnd(start, end)
-		data, err := source.readAndTransform(r.Context(), start, chunkEnd)
-		if err != nil {
-			return
-		}
-		if _, err := w.Write(data); err != nil {
+	if start > end {
+		return
+	}
+	type chunkResult struct {
+		data []byte
+		err  error
+	}
+	// While the browser consumes the current chunk (the local socket write
+	// blocks until the player buffer drains), the next chunk is already being
+	// fetched from the CDN. Only one chunk stays in flight, so a paused
+	// player never burns extra bandwidth.
+	fetch := func(from, to int64) chan chunkResult {
+		ch := make(chan chunkResult, 1)
+		go func() {
+			data, err := source.readAndTransform(r.Context(), from, to)
+			ch <- chunkResult{data: data, err: err}
+		}()
+		return ch
+	}
+	chunkEnd := miniReelRangeChunkEnd(start, end)
+	pending := fetch(start, chunkEnd)
+	for {
+		result := <-pending
+		if result.err != nil {
 			return
 		}
 		start = chunkEnd + 1
+		if start <= end {
+			chunkEnd = miniReelRangeChunkEnd(start, end)
+			pending = fetch(start, chunkEnd)
+		} else {
+			pending = nil
+		}
+		if _, err := w.Write(result.data); err != nil {
+			return
+		}
+		if pending == nil {
+			return
+		}
 	}
 }
 
