@@ -61,6 +61,27 @@ func TestRecommendationsUseNestedDetailAndFeedCursor(t *testing.T) {
 	}
 }
 
+func TestRecommendationsForwardImpressionsAndItemID(t *testing.T) {
+	var got string
+	c, close := listFixtureClient(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.Query().Get("rec_filter_info_list")
+		ioJSON(w, `{"code":0,"data":{"has_more":true,"next_offset":6,"cell_view":{"cell_data":[{"video_data":[{"item_id":"7677804799802215449","video_detail":{"series_id":7690163276214176792,"series_title":"推荐剧","episode_cnt":209}}]}]}}}`)
+	})
+	defer close()
+	impressions := `[{"content_type":"VideoSeries","filter_id_map":{"series_id":"1","item_id":"2"},"rec_group_id":"2"}]`
+	out, e := c.Recommendations(context.Background(), url.Values{"impressions": {impressions}})
+	if e != nil || got != impressions {
+		t.Fatalf("impressions not forwarded: %q err=%v", got, e)
+	}
+	if len(out.Items) != 1 || out.Items[0].ItemID != "7677804799802215449" {
+		t.Fatalf("wrapper item_id lost: %+v", out.Items)
+	}
+	got = "unset"
+	if _, e = c.Recommendations(context.Background(), url.Values{"impressions": {`[{"x":`}}); e != nil || got != "" {
+		t.Fatalf("malformed impressions must be dropped: %q err=%v", got, e)
+	}
+}
+
 func TestRecommendationFeedParserCountsDirectPlayableAndFilteredRecords(t *testing.T) {
 	cells := []any{
 		map[string]any{"video_data": []any{

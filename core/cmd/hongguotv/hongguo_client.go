@@ -38,6 +38,7 @@ type Drama struct {
 	AccessibleEpisodeCnt int       `json:"accessible_episode_cnt,omitempty"`
 	Vid                  string    `json:"vid,omitempty"`
 	VidList              []string  `json:"vid_list,omitempty"`
+	ItemID               string    `json:"item_id,omitempty"`
 	Tags                 []string  `json:"tags,omitempty"`
 	Rank                 int       `json:"rank,omitempty"`
 	RankBadge            string    `json:"rank_badge,omitempty"`

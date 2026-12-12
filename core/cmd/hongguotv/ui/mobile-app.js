@@ -362,6 +362,10 @@
   var feed = $("#feed");
   var feedItems = [];
   var pager = { session: "", offset: 0, kind: "recommend", loading: false, done: false, shown: {}, renews: 0 };
+  // Recent feed impressions (series+item ids). The official client echoes them
+  // back in rec_filter_info_list on every page request — that is the exposure
+  // signal the recommender uses to profile this device.
+  var imprQueue = [];
   // Cross-session dedupe for the recommend cold start (cleared on tab switch).
   var coldSet = {}, coldTopups = 0;
   function createFeedVideo() {
@@ -439,6 +443,11 @@
     pager.loading = true;
     try {
       var p = feedParams();
+      if (pager.kind === "recommend" && imprQueue.length) {
+        p.impressions = JSON.stringify(imprQueue.map(function (x) {
+          return { content_type: "VideoSeries", filter_id_map: { series_id: x.s, item_id: x.i }, rec_group_id: x.i };
+        }));
+      }
       if (!pager.session) {
         pager.session = String(Math.floor(Math.random() * 9e14) + 1e14);
         p.session_id = pager.session;
@@ -645,6 +654,13 @@
     activeFeed = i;
     var it = feedItems[i];
     var d = it.d;
+    // Record the impression once per drama; the queue is echoed back on the
+    // next recommend request as rec_filter_info_list (personalization signal).
+    if (pager.kind === "recommend" && d.item_id && !it.impressed) {
+      it.impressed = 1;
+      imprQueue.push({ s: d.series_id, i: d.item_id });
+      if (imprQueue.length > 40) imprQueue.shift();
+    }
     var vid = d.vid || (d.vid_list && d.vid_list[0]) || "";
     feedWantPlay = false;
     feed.querySelectorAll(".fi-play.show").forEach(function (x) { x.classList.remove("show"); });

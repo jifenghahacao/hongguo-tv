@@ -228,6 +228,9 @@ func parseFeedDramas(cells []any) ([]Drama, FeedParseDiagnostics) {
 		diagnostics.Parsed++
 		detailMap, _ := asMap(detail)
 		drama.Vid = firstNonEmpty(asString(detailMap["first_vid"]), drama.Vid)
+		// The wrapper item_id is what the official client reports back in
+		// rec_filter_info_list as the impression signal for the recommender.
+		drama.ItemID = firstNonEmpty(asString(parent["item_id"]), asString(detailMap["item_id"]))
 		if badge := rankBadge(parent); badge != "" {
 			drama.RankBadge = badge
 		}
@@ -280,7 +283,11 @@ func (c *passportClient) Recommendations(ctx context.Context, q url.Values) (Lis
 		if !validID(cell) || !validID(plan) || len(cell) > 30 || len(plan) > 30 {
 			return ListResult{}, errors.New("推荐分页标识无效")
 		}
-		params := url.Values{"bottom_tab_type": {"7"}, "client_req_type": {"2"}, "client_template": {"7"}, "change_type": {"0"}, "category_id": {"0"}, "cell_sub_id": {"0"}, "limit": {"0"}, "need_personal_recommend": {"1"}, "video_type_preferences_str": {"[]"}, "cell_id": {cell}, "plan_id": {plan}, "tab_type": {tab}, "offset": {firstNonEmpty(q.Get("offset"), "0")}, "session_id": {q.Get("session_id")}, "filter_ids": {q.Get("shown")}}
+		impressions := q.Get("impressions")
+		if !json.Valid([]byte(impressions)) || !strings.HasPrefix(impressions, "[") || len(impressions) > 6000 {
+			impressions = ""
+		}
+		params := url.Values{"bottom_tab_type": {"7"}, "client_req_type": {"2"}, "client_template": {"7"}, "change_type": {"0"}, "category_id": {"0"}, "cell_sub_id": {"0"}, "limit": {"0"}, "need_personal_recommend": {"1"}, "video_type_preferences_str": {"[]"}, "cell_id": {cell}, "plan_id": {plan}, "tab_type": {tab}, "offset": {firstNonEmpty(q.Get("offset"), "0")}, "session_id": {q.Get("session_id")}, "filter_ids": {q.Get("shown")}, "rec_filter_info_list": {impressions}}
 		p, e := c.cloudJSON(ctx, "/reading/bookapi/bookmall/cell/change/v", http.MethodGet, params, nil)
 		if e != nil {
 			return ListResult{}, e

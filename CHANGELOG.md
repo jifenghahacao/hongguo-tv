@@ -3,6 +3,11 @@
 版本号规则：`主.次.修订`（对应 GitHub Release tag `v<版本>`，`android/app/build.gradle` 里的 `appVersion`）。
 每次发版运行 `scripts/release_android.ps1`：构建签名 APK → 发布 GitHub Release（附安装包与本版本说明）→ 更新 `update.json` 推送通道。已安装的用户会在启动时（每天最多一次）或「我的 → 检查更新」收到提示并自动下载安装。
 
+## v1.0.24（2026-12-12）
+
+### 新增
+- 推荐曝光信号回传：刷到过的短剧会按官方协议（rec_filter_info_list）随下一次推荐请求上报给红果推荐引擎，配合已有的观看进度/历史/收藏上报，推荐会逐步学习你的口味、越刷越准
+
 ## v1.0.23（2026-12-12）
 
 ### 优化
