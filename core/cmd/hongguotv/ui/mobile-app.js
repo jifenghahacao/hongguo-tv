@@ -573,6 +573,18 @@
         el.querySelector(".fi-play").classList.add("show");
       }
     });
+    // title → detail page; intro → full-intro sheet (card text is clamped)
+    el.querySelector(".fi-title").addEventListener("click", function (e) {
+      e.stopPropagation(); openDetail(d);
+    });
+    el.querySelector(".fi-desc").addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (!d.intro) { openDetail(d); return; }
+      openSheet(d.title || "剧情简介", '<div class="fi-full-intro">' + esc(d.intro) + "</div>" +
+        '<button class="fi-more-btn" id="fi-more-detail">查看完整详情 ›</button>');
+      var mb = sheetBody.querySelector("#fi-more-detail");
+      if (mb) mb.addEventListener("click", function () { closeSheet(); openDetail(d); });
+    });
     el.querySelectorAll(".fi-act").forEach(function (b) {
       b.addEventListener("click", function (e) {
         e.stopPropagation();
@@ -1132,6 +1144,7 @@
     }
     feedVideo.pause(); feedWantPlay = false;
     player.classList.add("open"); $("#tabbar").classList.add("hidden");
+    tickClock(); clearInterval(clockTimer); clockTimer = setInterval(tickClock, 15000);
     var c = hashColor(d.series_id);
     $("#p-bg").style.background = "linear-gradient(160deg," + c[0] + "," + c[1] + ")";
     if (coverOf(d)) { $("#p-bg").style.backgroundImage = "url(" + coverOf(d) + ")"; $("#p-bg").style.backgroundSize = "cover"; }
@@ -1150,6 +1163,7 @@
   function closePlayer() {
     cmtUI.close();
     player.classList.remove("open");
+    clearInterval(clockTimer); clockTimer = null;
     saveProgress();
     pVideo.pause(); pd.token++; resetPPreload();
     if (cinema) exitCinema();
@@ -1328,9 +1342,16 @@
 
   // center play/pause + auto-hiding controls (tap screen to show)
   var hideTimer = null;
+  // System clock shown with the controls (like the official fullscreen player).
+  var clockTimer = null;
+  function tickClock() {
+    var n = new Date();
+    $("#p-clock").textContent = ("0" + n.getHours()).slice(-2) + ":" + ("0" + n.getMinutes()).slice(-2);
+  }
   function armHide() {
     clearTimeout(hideTimer);
     player.classList.remove("hide-ui");
+    tickClock();
     updateToggle();
     hideTimer = setTimeout(function () {
       if (!player.classList.contains("open")) return;
