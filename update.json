@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 121,
-  "version_name": "1.0.21",
+  "version_code": 122,
+  "version_name": "1.0.22",
   "min_sdk": 23,
-  "size": 19995184,
-  "sha256": "500ca9c97347b4180abdf05b71088e7b76076579870b5ae8fc2396097904f4b5",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.21/hongguo-tv-1.0.21.apk",
-  "release_notes": "### 优化\n- 播放卡顿/缓冲感修复：视频按需读取代理此前每下载 512KB 数据块都要与 CDN 重新建立一次 TCP+TLS 连接，导致播放过程中周期性停顿；现在复用长连接池，并在播放器消费当前块时并行预取下一块，上下集切换与持续播放更顺滑",
-  "published_at": "2026-12-09T15:43:44.892158+00:00"
+  "size": 19996497,
+  "sha256": "56d382f0e0267f2da151147a522ae0505a42862f6675bc668f18ee49db6bcc28",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.22/hongguo-tv-1.0.22.apk",
+  "release_notes": "### 新增\n- 首页体验优化：点击短剧标题直接进入短剧详情页；点击简介弹出完整剧情简介，可在弹层内继续跳转详情页\n- 播放器 controls 显示时右上角同步显示系统时间（与官方全屏播放一致），随控制条自动隐藏",
+  "published_at": "2026-12-12T04:46:13.416668+00:00"
 }
