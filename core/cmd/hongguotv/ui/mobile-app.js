@@ -361,7 +361,7 @@
   // ---------- feed ----------
   var feed = $("#feed");
   var feedItems = [];
-  var pager = { session: "", offset: 0, kind: "recommend", loading: false, done: false, shown: {} };
+  var pager = { session: "", offset: 0, kind: "recommend", loading: false, done: false, shown: {}, renews: 0 };
   // Cross-session dedupe for the recommend cold start (cleared on tab switch).
   var coldSet = {}, coldTopups = 0;
   function createFeedVideo() {
@@ -400,7 +400,7 @@
         // Keep the currently playing drama out of the new list so the switch
         // is always visibly a different video.
         var keep = activeFeed >= 0 && feedItems[activeFeed] ? feedItems[activeFeed].d.series_id : "";
-        pager.kind = s.dataset.kind; pager.session = ""; pager.offset = 0; pager.done = false; pager.shown = {};
+        pager.kind = s.dataset.kind; pager.session = ""; pager.offset = 0; pager.done = false; pager.shown = {}; pager.renews = 0;
         coldSet = {}; coldTopups = 0;
         if (keep) pager.shown[keep] = 1;
         feedVideo.pause(); feedWantPlay = false;
@@ -427,7 +427,15 @@
     postJSON("/api/v1/feed-history", { ids: ids.slice(0, 60) }).catch(function () { });
   }
   async function loadFeed() {
-    if (pager.loading || pager.done) return;
+    if (pager.loading) return;
+    if (pager.done) {
+      // The official feed never ends: when the user reaches the bottom of the
+      // recommend pool, revive with a fresh session. The dedupe history keeps
+      // growing, so the new cycle starts on unseen dramas. Three consecutive
+      // empty renewals mean the pool is genuinely exhausted for now.
+      if (pager.kind !== "recommend" || pager.renews >= 3) return;
+      pager.renews++; pager.done = false; pager.session = ""; pager.offset = 0;
+    }
     pager.loading = true;
     try {
       var p = feedParams();
@@ -435,12 +443,35 @@
         pager.session = String(Math.floor(Math.random() * 9e14) + 1e14);
         p.session_id = pager.session;
         if (pager.kind === "recommend") {
-          // Cold start: jump into a random page of the hot pool and filter out
-          // dramas already surfaced in previous sessions, like the official app.
-          p.offset = String(8 * Math.floor(Math.random() * 36));
+          // Cold start: jump into a random page of the hot pool, rotating away
+          // from the pages used recently (settings mirrors to the core).
+          var used = settings.feedOffsets || [];
+          var cand = [];
+          for (var t = 0; t < 36; t++) if (used.indexOf(t) < 0) cand.push(t);
+          if (!cand.length) { used = []; for (t = 0; t < 36; t++) cand.push(t); }
+          var page = cand[Math.floor(Math.random() * cand.length)];
+          settings.feedOffsets = used.concat([page]).slice(-24); saveSettings();
+          p.offset = String(8 * page);
           var hist = [];
           try { hist = (await getJSON("/api/v1/feed-history")).items || []; } catch (e) { }
-          hist = hist.filter(function (id) { return !pager.shown[id]; });
+          // Already watched / favourited / followed dramas never re-enter the
+          // recommend pool, matching the official app's behaviour.
+          try {
+            var lib = await getJSON("/api/v1/library");
+            (lib.entries || []).forEach(function (en) {
+              var id = en.drama && en.drama.series_id;
+              if (id && (en.favorite_at || en.last_played_at)) hist.unshift(id);
+            });
+          } catch (e) { }
+          try {
+            var fol = await getJSON("/api/v1/follow");
+            (fol.items || []).forEach(function (x) {
+              var id = (x.drama && x.drama.series_id) || x.series_id;
+              if (id) hist.unshift(id);
+            });
+          } catch (e) { }
+          var seen = {};
+          hist = hist.filter(function (id) { if (!id || seen[id] || pager.shown[id]) return false; seen[id] = 1; return true; });
           hist.forEach(function (id) { coldSet[id] = 1; });
           if (hist.length) p.shown = hist.slice(0, 150).join(",");
         }
@@ -454,6 +485,7 @@
         d = await getJSON("/api/v1/lists/" + pager.kind, p);
       }
       var items = d.items || [];
+      if (items.length) pager.renews = 0;
       items.forEach(addFeedItem);
       // A freshly appended neighbor may be the next swipe target: resolve its
       // stream URL and warm the hidden twin right away, not only on activate.

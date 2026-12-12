@@ -12,7 +12,7 @@ import (
 // The home feed shown history belongs to the device. WebView localStorage dies
 // with the ephemeral http://127.0.0.1:<random-port> origin, so the recommend
 // filter_ids list must live here to survive app restarts.
-const feedHistoryLimit = 150
+const feedHistoryLimit = 400
 const feedHistoryPushLimit = 60
 
 type feedHistoryStore struct {
