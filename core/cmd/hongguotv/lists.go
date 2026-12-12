@@ -228,9 +228,10 @@ func parseFeedDramas(cells []any) ([]Drama, FeedParseDiagnostics) {
 		diagnostics.Parsed++
 		detailMap, _ := asMap(detail)
 		drama.Vid = firstNonEmpty(asString(detailMap["first_vid"]), drama.Vid)
-		// The wrapper item_id is what the official client reports back in
-		// rec_filter_info_list as the impression signal for the recommender.
-		drama.ItemID = firstNonEmpty(asString(parent["item_id"]), asString(detailMap["item_id"]))
+		// The wrapper's recommend_group_id is the impression identity the
+		// official client echoes back in rec_filter_info_list (item_id ==
+		// rec_group_id there). There is no literal item_id field in the feed.
+		drama.ItemID = firstNonEmpty(asString(parent["recommend_group_id"]), asString(parent["item_id"]), asString(detailMap["item_id"]))
 		if badge := rankBadge(parent); badge != "" {
 			drama.RankBadge = badge
 		}

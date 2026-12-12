@@ -433,12 +433,15 @@
   async function loadFeed() {
     if (pager.loading) return;
     if (pager.done) {
-      // The official feed never ends: when the user reaches the bottom of the
-      // recommend pool, revive with a fresh session. The dedupe history keeps
-      // growing, so the new cycle starts on unseen dramas. Three consecutive
-      // empty renewals mean the pool is genuinely exhausted for now.
-      if (pager.kind !== "recommend" || pager.renews >= 3) return;
-      pager.renews++; pager.done = false; pager.session = ""; pager.offset = 0;
+      if (pager.kind !== "recommend") return;
+      // The official recommend feed never ends. Empty renewals revive with a
+      // fresh session; after a 5-minute pause the retry budget resets, so a
+      // transient upstream outage can never freeze the feed permanently.
+      var rnow = Date.now();
+      if (rnow - (pager.renewAt || 0) > 5 * 60 * 1000) pager.renews = 0;
+      pager.renewAt = rnow;
+      if (pager.renews >= 6) return;
+      pager.renews++; pager.done = false; pager.session = ""; pager.offset = 0; coldTopups = 0;
     }
     pager.loading = true;
     try {
@@ -505,7 +508,12 @@
       if (pager.kind === "recommend") { pushShown(items.map(function (x) { return x.series_id; })); saveFeedCache(); }
       pager.session = d.session_id || pager.session;
       pager.offset = d.next_offset ? d.next_offset : pager.offset + items.length;
-      if (!d.has_more || !items.length) pager.done = true;
+      if (pager.kind === "recommend") {
+        // Only a real has_more=false ends the pool. An empty page inside the
+        // sparse hot pool (or a transient upstream hiccup) must not freeze
+        // the feed: the cursor keeps advancing on the next request.
+        if (!d.has_more) pager.done = true;
+      } else if (!d.has_more || !items.length) pager.done = true;
       // Upstream filter_ids is approximate; if client-side dedupe left the
       // first cold page nearly empty, pull more pages so the feed has content.
       if (pager.kind === "recommend" && !pager.done && feedItems.length < 6 && coldTopups < 3) {

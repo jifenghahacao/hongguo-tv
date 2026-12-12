@@ -65,7 +65,7 @@ func TestRecommendationsForwardImpressionsAndItemID(t *testing.T) {
 	var got string
 	c, close := listFixtureClient(func(w http.ResponseWriter, r *http.Request) {
 		got = r.URL.Query().Get("rec_filter_info_list")
-		ioJSON(w, `{"code":0,"data":{"has_more":true,"next_offset":6,"cell_view":{"cell_data":[{"video_data":[{"item_id":"7677804799802215449","video_detail":{"series_id":7690163276214176792,"series_title":"推荐剧","episode_cnt":209}}]}]}}}`)
+		ioJSON(w, `{"code":0,"data":{"has_more":true,"next_offset":6,"cell_view":{"cell_data":[{"video_data":[{"recommend_group_id":"7677804799802215449","video_detail":{"series_id":7690163276214176792,"series_title":"推荐剧","episode_cnt":209}}]}]}}}`)
 	})
 	defer close()
 	impressions := `[{"content_type":"VideoSeries","filter_id_map":{"series_id":"1","item_id":"2"},"rec_group_id":"2"}]`
