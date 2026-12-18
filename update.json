@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 125,
-  "version_name": "1.0.25",
+  "version_code": 126,
+  "version_name": "1.0.26",
   "min_sdk": 23,
-  "size": 19997608,
-  "sha256": "a3f73e6e338efdaa2e1dc971b8aef43098b997c0c310371dee59126486042578",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.25/hongguo-tv-1.0.25.apk",
-  "release_notes": "### 修复\n- 修复首页推荐滑几个视频后无法继续下滑切换的问题：空页不再被误判为\"已到底\"，推荐流仅在官方明确返回无更多内容时才停止；续刷失败保护从 3 次放宽并支持 5 分钟后自动恢复，网络抖动不会再永久卡死推荐流\n- 修复曝光信号未生效的问题：改用官方 feed 真实字段 recommend_group_id 作为曝光标识（上一版取错字段导致上报为空转）",
-  "published_at": "2026-12-12T08:50:54.918680+00:00"
+  "size": 20001911,
+  "sha256": "0918ca8743add9a202e54c6c659475a9559b9e6db7eccf5d0771ea6590d15d51",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.26/hongguo-tv-1.0.26.apk",
+  "release_notes": "### 修复\n- 修复红果官方接口换代导致的\"取流失败，点击画面重试\"：12 月起旧取流接口对匿名设备一律返回空响应，本版将取流切换到官方最新 video_tab 通道并补齐 551 签名（X-Argus/X-Ladon），实测可稳定取到 360P~1080P 五档清晰度\n- 旧接口保留为兜底通道，任一通道可用即可播放",
+  "published_at": "2026-12-18T13:56:48.096010+00:00"
 }
