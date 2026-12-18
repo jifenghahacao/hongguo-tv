@@ -233,7 +233,7 @@
     return { stop: stop, isBoosting: function () { return armed; }, wasBoosting: function () { return armed; }, recent: function () { return Date.now() - endedAt < 350; } };
   }
 
-  var settings = { quality: "", danmaku: true, auto: true, speed: 1, dmArea: 25, volume: 1, brightness: 1 };
+  var settings = { quality: "", danmaku: true, auto: true, speed: 1, dmArea: 25, volume: 1, brightness: 1, skipIntro: 0, skipOutro: 0 };
   try { Object.assign(settings, JSON.parse(localStorage.getItem("hg-mobile") || "{}")); } catch (e) { }
   document.documentElement.style.setProperty("--dm-area", (settings.dmArea || 25) + "%");
   // Volume/brightness are app-wide: every video element (feed pair + player
@@ -253,6 +253,34 @@
     // globally chosen playback speed would silently reset to 1x.
     postJSON("/api/v1/ui-settings", { settings: settings }).catch(function () { });
   }
+
+  // ---------- sleep timer (runtime only, never persisted) ----------
+  var sleepState = { at: 0, tick: null, afterEp: false };
+  function sleepClear() {
+    if (sleepState.tick) { clearInterval(sleepState.tick); sleepState.tick = null; }
+    sleepState.at = 0;
+    sleepState.afterEp = false;
+  }
+  function sleepFire() {
+    sleepClear();
+    try { pVideo.pause(); } catch (e) { }
+    try { feedVideo.pause(); feedWantPlay = false; } catch (e) { }
+    toast("定时关闭已到，已暂停播放");
+  }
+  function sleepSet(minutes, afterEp) {
+    sleepClear();
+    if (afterEp) { sleepState.afterEp = true; toast("定时关闭：播完本集后停止"); return; }
+    if (!minutes) { toast("定时关闭：已关闭"); return; }
+    sleepState.at = Date.now() + minutes * 60000;
+    sleepState.tick = setInterval(function () { if (Date.now() >= sleepState.at) sleepFire(); }, 1000);
+    toast("定时关闭：" + minutes + " 分钟后停止播放");
+  }
+  function sleepLabel() {
+    if (sleepState.afterEp) return "播完本集";
+    if (!sleepState.at) return "关闭";
+    return Math.max(1, Math.ceil((sleepState.at - Date.now()) / 60000)) + " 分钟";
+  }
+  function skipLabel(v) { v = Number(v) || 0; return v > 0 ? v + " 秒" : "关闭"; }
 
   // ---------- sheet ----------
   var sheetWrap = $("#sheet-wrap"), sheetBody = $("#sheet-body");
@@ -715,6 +743,9 @@
     }
     if (feedItems[i + 1]) prefetchFeed(feedItems[i + 1].d);
     if (feedItems[i + 2]) prefetchFeed(feedItems[i + 2].d);
+    // i+3 only resolves the URL and warms the core's Range index (64KB probe),
+    // so a third consecutive swipe still lands on a prepared source.
+    if (feedItems[i + 3]) prefetchFeed(feedItems[i + 3].d);
     preloadFeedNext(feedItems[i + 1]);
     loadFeed();
   }
@@ -1273,6 +1304,7 @@
     cmtUI.close();
     player.classList.remove("open");
     clearInterval(clockTimer); clockTimer = null;
+    clearStallWatch();
     saveProgress();
     pVideo.pause(); pd.token++; resetPPreload();
     if (cinema) exitCinema();
@@ -1336,6 +1368,62 @@
     pVideoB.load();
     pVideoB.dataset.previd = "";
   }
+  // Signed URLs expire and a CDN session can drop mid-episode. The player used
+  // to sit on a dead src until the user tapped the centre button; now each
+  // episode gets up to two automatic fresh resolves before control returns to
+  // the user, so an expired link never looks like a frozen app.
+  var pRecovery = { vid: "", tries: 0, stallTimer: null };
+  function resetPRecovery(vid) {
+    clearStallWatch();
+    if (pRecovery.vid === vid) return;
+    pRecovery.vid = vid;
+    pRecovery.tries = 0;
+  }
+  function clearStallWatch() {
+    if (pRecovery.stallTimer) { clearTimeout(pRecovery.stallTimer); pRecovery.stallTimer = null; }
+  }
+  function armStallWatch() {
+    clearStallWatch();
+    pRecovery.stallTimer = setTimeout(function () {
+      pRecovery.stallTimer = null;
+      if (!player.classList.contains("open") || pVideo.paused || pVideo.seeking) return;
+      if (pVideo.readyState >= 3) return; // buffering already caught up
+      recoverPlayerSource(pVideo.currentTime || 0, true);
+    }, 12000);
+  }
+  function recoverPlayerSource(at, stalled) {
+    var vid = pd.vid;
+    if (!vid || !pd.drama || !player.classList.contains("open")) return;
+    resetPRecovery(vid);
+    if (pRecovery.tries >= 2) {
+      if (!stalled) { toast("取流失败，点重试"); $("#p-center-play").classList.add("show"); }
+      return;
+    }
+    pRecovery.tries++;
+    var token = ++pd.token;
+    var key = pd.drama.series_id + ":" + pd.idx;
+    delete epCache[key];
+    var resumeAt = at > 0 ? at : 0;
+    getJSON("/api/v1/play/info", { series_id: pd.drama.series_id, vid: vid, quality: settings.quality, mode: "range", fallback: "1", nc: "1" })
+      .then(function (info) {
+        if (token !== pd.token || !info || !info.path) return;
+        epCache[key] = { path: info.path, quality: info.quality || "", loading: false };
+        pd.info = info;
+        $("#p-quality-n").textContent = info.quality || "自动";
+        pVideo.src = info.path;
+        pVideo.defaultPlaybackRate = settings.speed || 1;
+        pVideo.playbackRate = settings.speed || 1;
+        pVideo.onloadedmetadata = function () {
+          if (token !== pd.token) return;
+          if (resumeAt > 0 && resumeAt < pVideo.duration - 2) pVideo.currentTime = resumeAt;
+          playP();
+        };
+        pVideo.load();
+      })
+      .catch(function () {
+        if (token === pd.token) { toast("取流失败，点重试"); $("#p-center-play").classList.add("show"); }
+      });
+  }
   function bindPVideo(el) {
     el.addEventListener("play", function () { if (el === pVideo) updateToggle(); });
     el.addEventListener("pause", function () { if (el === pVideo) updateToggle(); });
@@ -1350,13 +1438,28 @@
       pDanmaku.tick();
       var now = Date.now();
       if (now - lastSave > 10000) saveProgress();
+      // Skip outro: hand over to the next episode before the closing card.
+      var so = Number(settings.skipOutro) || 0;
+      if (so > 0 && settings.auto && !seekDragging && el.duration > so + 5 && el.duration - el.currentTime <= so && pd.eps[pd.idx + 1]) {
+        playEpisode(pd.idx + 1, 0, true);
+      }
     });
     el.addEventListener("ended", function () {
       if (el !== pVideo) return;
+      if (sleepState.afterEp) { sleepClear(); toast("定时关闭：已停止播放"); return; }
       if (settings.auto && pd.eps[pd.idx + 1]) playEpisode(pd.idx + 1, 0, true);
       else if (pd.eps[pd.idx + 1]) toast("播放完毕");
     });
-    el.addEventListener("playing", function () { if (el === pVideo) pBridge.classList.remove("on"); });
+    el.addEventListener("playing", function () { if (el === pVideo) { pBridge.classList.remove("on"); clearStallWatch(); } });
+    el.addEventListener("pause", function () { if (el === pVideo) clearStallWatch(); });
+    el.addEventListener("waiting", function () { if (el === pVideo) armStallWatch(); });
+    el.addEventListener("stalled", function () { if (el === pVideo) armStallWatch(); });
+    // A dead/expired src must not leave the player frozen on the cover.
+    el.addEventListener("error", function () {
+      if (el !== pVideo || !pd.vid) return;
+      clearStallWatch();
+      recoverPlayerSource(pVideo.currentTime || 0, false);
+    });
     // Preloader: force the first frame to render while still hidden.
     el.addEventListener("loadeddata", function () {
       if (el === pVideo || !el.dataset.previd) return;
@@ -1370,6 +1473,7 @@
     speedLabel();
     var vid = epVid(i);
     pd.vid = vid;
+    resetPRecovery(vid);
     cmtUI.sync();
     var token = ++pd.token;
     pVideo.muted = false;
@@ -1383,7 +1487,9 @@
       var ent = epCache[pd.drama.series_id + ":" + i];
       if (ent) pd.info = ent;
       $("#p-quality-n").textContent = (ent && ent.quality) || "自动";
-      if (startAt > 0 && startAt < pVideo.duration - 2) pVideo.currentTime = startAt;
+      // A resumed episode keeps its position; a fresh one may skip the intro.
+      var seek0 = startAt > 0 ? startAt : (Number(settings.skipIntro) || 0);
+      if (seek0 > 0 && seek0 < pVideo.duration - 2) pVideo.currentTime = seek0;
       $("#p-dur").textContent = fmt(pVideo.duration);
       var land0 = (pVideo.videoWidth || 0) > (pVideo.videoHeight || 0);
       $("#p-full").style.display = land0 ? "" : "none";
@@ -1394,7 +1500,7 @@
       // Auto-advance to the next episode must not pop the control panel;
       // a user-initiated switch still shows it briefly (armHide).
       if (silent) player.classList.add("hide-ui"); else armHide();
-      prefetchEpisode(i + 1); prefetchEpisode(i - 1); prefetchEpisode(i + 2);
+      prefetchEpisode(i + 1); prefetchEpisode(i - 1); prefetchEpisode(i + 2); prefetchEpisode(i + 3);
       preloadEpisodeNext(i + 1);
       return;
     }
@@ -1405,7 +1511,7 @@
       var info = (e && e.path) ? e : ((e && e.p) ? await e.p.catch(function () { return null; }) : null);
       if (!info || !info.path) info = await getJSON("/api/v1/play/info", { series_id: pd.drama.series_id, vid: vid, quality: settings.quality, mode: "range", fallback: "1" });
       if (token !== pd.token) return;
-      prefetchEpisode(i + 1); prefetchEpisode(i - 1); prefetchEpisode(i + 2);
+      prefetchEpisode(i + 1); prefetchEpisode(i - 1); prefetchEpisode(i + 2); prefetchEpisode(i + 3);
       preloadEpisodeNext(i + 1);
       pd.info = info;
       pDanmaku.load(pd.drama.series_id, vid, 300000); // don't wait for metadata
@@ -1417,7 +1523,8 @@
       $("#p-quality-n").textContent = info.quality || "自动";
       pVideo.onloadedmetadata = function () {
         if (token !== pd.token) return;
-        if (startAt > 0 && startAt < pVideo.duration - 2) pVideo.currentTime = startAt;
+        var seek1 = startAt > 0 ? startAt : (Number(settings.skipIntro) || 0);
+        if (seek1 > 0 && seek1 < pVideo.duration - 2) pVideo.currentTime = seek1;
         $("#p-dur").textContent = fmt(pVideo.duration);
         // No auto-rotate: wide videos stay letterboxed in portrait until the
         // user taps the fullscreen button (shown only for landscape videos).
@@ -1865,10 +1972,50 @@
       playEpisode(pd.idx, t);
     });
   });
-  $("#p-eps").addEventListener("click", function () {
-    openSheet("选择剧集 · 共" + pd.eps.length + "集", '<div class="ep-grid">' + pd.eps.map(function (e, i) {
-      return '<button class="ep' + (i === pd.idx ? " on" : "") + '" data-i="' + i + '">' + (e.index || i + 1) + "</button>";
+  function sheetOptions(title, opts, current, cb) {
+    openSheet(title, '<div class="opt-grid">' + opts.map(function (o) {
+      return '<button class="opt' + (String(current) === String(o[0]) ? " on" : "") + '" data-v="' + o[0] + '">' + o[1] + "</button>";
     }).join("") + "</div>");
+    sheetBody.querySelectorAll(".opt").forEach(function (b) {
+      b.addEventListener("click", function () { cb(b.dataset.v); });
+    });
+  }
+  // Skip intro/outro and the sleep timer live here so they stay reachable while
+  // watching without adding another button to the control row.
+  function sheetMore() {
+    openSheet("更多播放设置",
+      '<div class="set-row" data-k="intro">' + ic("play") + '<span class="sr-label">跳过片头</span><span class="sr-val">' + skipLabel(settings.skipIntro) + "</span></div>" +
+      '<div class="set-row" data-k="outro">' + ic("eps") + '<span class="sr-label">跳过片尾</span><span class="sr-val">' + skipLabel(settings.skipOutro) + "</span></div>" +
+      '<div class="set-row" data-k="sleep">' + ic("speed") + '<span class="sr-label">定时关闭</span><span class="sr-val">' + sleepLabel() + "</span></div>");
+    sheetBody.querySelectorAll(".set-row").forEach(function (row) {
+      row.addEventListener("click", function () {
+        var k = row.dataset.k;
+        if (k === "sleep") {
+          var cur = sleepState.afterEp ? "ep" : (sleepState.at ? Math.max(1, Math.ceil((sleepState.at - Date.now()) / 60000)) : 0);
+          sheetOptions("定时关闭", [[0, "关闭"], [15, "15 分钟"], [30, "30 分钟"], [60, "60 分钟"], ["ep", "播完本集"]], cur, function (v) {
+            if (v === "ep") sleepSet(0, true); else sleepSet(Number(v), false);
+            closeSheet();
+          });
+          return;
+        }
+        var intro = k === "intro";
+        sheetOptions(intro ? "跳过片头" : "跳过片尾", [[0, "关闭"], [5, "5 秒"], [10, "10 秒"], [15, "15 秒"], [30, "30 秒"]], Number(intro ? settings.skipIntro : settings.skipOutro) || 0, function (v) {
+          if (intro) settings.skipIntro = Number(v); else settings.skipOutro = Number(v);
+          saveSettings();
+          toast((intro ? "跳过片头：" : "跳过片尾：") + skipLabel(v));
+          closeSheet();
+        });
+      });
+    });
+  }
+  $("#p-eps").addEventListener("click", function () {
+    openSheet("选择剧集 · 共" + pd.eps.length + "集",
+      '<div class="set-row" data-more="1">' + ic("grid") + '<span class="sr-label">更多播放设置</span><span class="sr-val">跳过片头片尾 · 定时关闭</span></div>' +
+      '<div class="ep-grid">' + pd.eps.map(function (e, i) {
+        return '<button class="ep' + (i === pd.idx ? " on" : "") + '" data-i="' + i + '">' + (e.index || i + 1) + "</button>";
+      }).join("") + "</div>");
+    var more = sheetBody.querySelector("[data-more]");
+    if (more) more.addEventListener("click", sheetMore);
     sheetBody.querySelectorAll(".ep").forEach(function (b) {
       b.addEventListener("click", function () { closeSheet(); playEpisode(Number(b.dataset.i), 0); });
     });

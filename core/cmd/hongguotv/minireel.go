@@ -49,7 +49,7 @@ const (
 	miniReelFallbackTimeout    = 15 * time.Second
 	miniReelFallbackMaxHops    = 3
 	miniReelTTL                = 2 * time.Hour
-	miniReelRangeTTL           = 15 * time.Minute
+	miniReelRangeTTL           = 20 * time.Minute
 	miniReelMaxBytes           = 512 << 20
 	miniReelMaxCache           = 512 << 20
 	miniReelVideoModelAttempts = 3
@@ -760,6 +760,25 @@ func isMiniReelReady(ch <-chan struct{}) bool {
 	default:
 		return false
 	}
+}
+
+// A cached play/info entry is only usable while the proxy job it points at is
+// still resident. After a force-stop the job index is empty, so serving the
+// remembered path would hand the player a dead link and cost a retry round
+// trip before the real resolve even starts.
+func miniReelMediaPathResident(path string) bool {
+	const prefix = "/minireel-proxy/media/"
+	if !strings.HasPrefix(path, prefix) {
+		return true
+	}
+	token := strings.TrimSuffix(strings.TrimPrefix(path, prefix), ".mp4")
+	if !miniReelCacheTokenRE.MatchString(token) {
+		return false
+	}
+	miniReelState.Lock()
+	defer miniReelState.Unlock()
+	job := miniReelState.jobs[token]
+	return job != nil && isMiniReelReady(job.Ready)
 }
 
 func miniReelToken(seriesID, vid string) string {

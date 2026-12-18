@@ -24,7 +24,8 @@ func miniReelProductionSources() miniReelPlaybackSources {
 		mobileV5:         productionMobileV5,
 		registeredSingle: productionSingleRegistered,
 		singleEndpoint:   miniReelSingleEndpoint, registerSingle: registerMiniReelSingleDevice,
-		memory: miniReelSourceMemory,
+		memory:           miniReelSourceMemory,
+		breaker:          miniReelProductionEmptyBreaker,
 	}
 }
 
@@ -136,6 +137,14 @@ func (s *miniReelSourceSequence) next(ctx context.Context) ([]miniReelOption, er
 			provider = s.plan.order[stage]
 		}
 		s.provider = provider
+		// A channel that keeps answering HTTP 200 with an empty body is skipped
+		// for the cooldown instead of costing every episode the same seconds.
+		if provider != miniReelTabProvider && !s.sources.breaker.allow(provider) {
+			if s.lastErr == nil {
+				s.lastErr = errMiniReelEmptyBreakerOpen
+			}
+			continue
+		}
 		// Reserve time for later sources when an earlier upstream stalls.
 		limit := 8 * time.Second
 		if provider == miniReelLegacyProvider {
@@ -219,6 +228,10 @@ func (s *miniReelSourceSequence) next(ctx context.Context) ([]miniReelOption, er
 				d, err = s.sources.registerSingle(requestCtx)
 				if err == nil {
 					options, err = miniReelSingleOptions(requestCtx, s.vid, s.sources.singleEndpoint, s.codecMode, d, s.sources.client)
+					s.sources.breaker.record(miniReelSingleProvider, miniReelConfirmedEmptyResponse(err), err == nil && len(options) > 0)
+					if !s.sources.breaker.allow(miniReelSingleProvider) {
+						break
+					}
 				}
 				if err == nil || !miniReelSourceFallbackAllowed(err) {
 					break
@@ -239,9 +252,13 @@ func (s *miniReelSourceSequence) next(ctx context.Context) ([]miniReelOption, er
 			return nil, ctx.Err()
 		}
 		if err == nil && len(options) > 0 {
+			s.sources.breaker.record(provider, false, true)
 			return options, nil
 		}
 		s.lastErr = err
+		if err != nil && provider != miniReelTabProvider {
+			s.sources.breaker.record(provider, miniReelConfirmedEmptyResponse(err), false)
+		}
 		if err != nil && !timedOut && !miniReelSourceFallbackAllowed(err) {
 			return nil, err
 		}

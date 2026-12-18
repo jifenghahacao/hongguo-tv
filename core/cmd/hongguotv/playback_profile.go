@@ -202,6 +202,7 @@ func (r *nativeProfileRuntime) Resolve(ctx context.Context, in resolverwire.Requ
 		return nil, &jsresolver.Error{Code: "DEVICE_REGISTER_FAILED", Stage: "device_register"}
 	}
 	// Keep video_tab first. The JSON chooses existing hosts, not executable control flow.
+	var tabErr error
 	for _, h := range r.profile.V5.Gates.Tab.Hosts {
 		out, e := r.request(ctx, in, d, true, h)
 		if e == nil {
@@ -214,14 +215,25 @@ func (r *nativeProfileRuntime) Resolve(ctx context.Context, in resolverwire.Requ
 		if errors.As(e, &up) && (up.Code == "VIDEO_MODEL_BUSINESS" || up.Code == "VIDEO_MODEL_THROTTLED") {
 			return nil, e
 		}
+		tabErr = e
+	}
+	// The signed POST model shares the legacy channel's empty-response circuit.
+	if !miniReelProductionEmptyBreaker.allow(miniReelLegacyProvider) {
+		if tabErr == nil {
+			tabErr = errMiniReelEmptyBreakerOpen
+		}
+		return nil, tabErr
 	}
 	out, e := r.request(ctx, in, d, false, "")
 	if e == nil {
+		miniReelProductionEmptyBreaker.record(miniReelLegacyProvider, false, true)
 		return out, nil
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	var modelErr *jsresolver.Error
+	miniReelProductionEmptyBreaker.record(miniReelLegacyProvider, errors.As(e, &modelErr) && modelErr.Code == "VIDEO_MODEL_EMPTY", false)
 	return nil, e
 }
 

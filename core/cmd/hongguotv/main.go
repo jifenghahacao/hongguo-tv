@@ -480,7 +480,7 @@ func (s *server) playInfo(w http.ResponseWriter, r *http.Request) {
 	var cacheKey string
 	if s.playCacheStore != nil && r.URL.Query().Get("nc") != "1" {
 		cacheKey = playCacheKey(r.URL.Query())
-		if raw, ok := s.playCacheStore.get(cacheKey); ok {
+		if raw, ok := s.playCacheStore.get(cacheKey); ok && miniReelCachedPlayResident(raw) {
 			w.Header().Set("Cache-Control", "no-store")
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": json.RawMessage(raw)})
 			return

@@ -22,6 +22,7 @@ type miniReelPlaybackSources struct {
 	registerSingle   func(context.Context) (miniReelDevice, error)
 	client           *http.Client
 	memory           *miniReelSourceMemoryStore
+	breaker          *miniReelEmptyBreaker
 }
 
 func miniReelNativeOptionsWithSources(ctx context.Context, vid, codecMode, contentType string, sources miniReelPlaybackSources) ([]miniReelOption, error) {
@@ -46,6 +47,12 @@ func miniReelRegisteredFallbackOptions(ctx context.Context, vid, codecMode, cont
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		if !sources.breaker.allow(miniReelLegacyProvider) {
+			if lastErr == nil {
+				lastErr = errMiniReelEmptyBreakerOpen
+			}
+			return nil, lastErr
+		}
 		device, err := sources.register(ctx)
 		if err != nil {
 			lastErr = err
@@ -58,11 +65,19 @@ func miniReelRegisteredFallbackOptions(ctx context.Context, vid, codecMode, cont
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
+			if !sources.breaker.allow(miniReelLegacyProvider) {
+				if lastErr == nil {
+					lastErr = errMiniReelEmptyBreakerOpen
+				}
+				return nil, lastErr
+			}
 			attempt++
 			options, err := miniReelNativeOptionsAttemptProfile(ctx, vid, endpoint, device, sources.client, codecMode, contentType, true, host > 0, true)
 			if err == nil {
+				sources.breaker.record(miniReelLegacyProvider, false, true)
 				return options, nil
 			}
+			sources.breaker.record(miniReelLegacyProvider, miniReelConfirmedEmptyResponse(err), false)
 			lastErr = playbackPreparationAttempt(err, attempt, round > 0)
 			if !miniReelFreshFallbackRetryable(err) {
 				return nil, lastErr

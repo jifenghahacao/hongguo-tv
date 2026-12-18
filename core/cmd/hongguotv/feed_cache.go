@@ -158,6 +158,18 @@ func (s *playCacheStore) get(key string) (json.RawMessage, bool) {
 	return e.Info, true
 }
 
+// The remembered entry must still point at a live proxy job, otherwise the
+// player would receive a path that answers 404 and only then ask again.
+func miniReelCachedPlayResident(raw json.RawMessage) bool {
+	var info struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(raw, &info) != nil {
+		return false
+	}
+	return miniReelMediaPathResident(info.Path)
+}
+
 func (s *playCacheStore) put(key string, info json.RawMessage) {
 	s.mu.Lock()
 	s.data[key] = playCacheEntry{Info: info, Ts: time.Now().UnixMilli()}
