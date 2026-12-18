@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 126,
-  "version_name": "1.0.26",
+  "version_code": 127,
+  "version_name": "1.0.27",
   "min_sdk": 23,
-  "size": 20001911,
-  "sha256": "0918ca8743add9a202e54c6c659475a9559b9e6db7eccf5d0771ea6590d15d51",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.26/hongguo-tv-1.0.26.apk",
-  "release_notes": "### 修复\n- 修复红果官方接口换代导致的\"取流失败，点击画面重试\"：12 月起旧取流接口对匿名设备一律返回空响应，本版将取流切换到官方最新 video_tab 通道并补齐 551 签名（X-Argus/X-Ladon），实测可稳定取到 360P~1080P 五档清晰度\n- 旧接口保留为兜底通道，任一通道可用即可播放",
-  "published_at": "2026-12-18T13:56:48.096010+00:00"
+  "size": 20006299,
+  "sha256": "945833ff09d2f387aeff035e3ce4e94a82f3b621112f2ae16d11903f7ab18b0e",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.27/hongguo-tv-1.0.27.apk",
+  "release_notes": "### 新增\n- 首页推荐卡片标题旁上线「新剧 / 爆剧 / 爆款新剧」角标，与红果官方同款：官方下发的标签（含官方渐变色值）直接透传展示；官方未带标签的按短剧数据推断——30 天内上架显示绿色「新剧」，播放量超 1000 万显示橙红渐变「爆剧」，两者兼具显示「爆款新剧」\n- 推荐流补齐官方数据字段：播放量（series_play_cnt）与上架时间（create_time），卡片侧栏\"人在看\"数字同步更准",
+  "published_at": "2026-12-18T15:21:47.608227+00:00"
 }
