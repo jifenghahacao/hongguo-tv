@@ -1115,10 +1115,41 @@
     bar.addEventListener("touchend", end);
     bar.addEventListener("touchcancel", end);
   })();
+  var feedLastIdx = 0, feedJumpTimer = null;
+  function feedSettleActivate(fromTop) {
+    // The settle timer can fire while easing is still crossing cards; only
+    // activate once the scroll position has truly stopped moving. fromTop is
+    // captured when the timer was scheduled, so a position change since then
+    // means the scroll is still in flight and re-arms the wait.
+    if (feed.scrollTop !== fromTop) {
+      clearTimeout(feedJumpTimer);
+      var st = feed.scrollTop;
+      feedJumpTimer = setTimeout(function () { feedSettleActivate(st); }, 260);
+      return;
+    }
+    var j = Math.round(feed.scrollTop / (feed.clientHeight || 1));
+    if (j !== activeFeed) activate(j);
+  }
   feed.addEventListener("scroll", function () {
     var h = feed.clientHeight || 1;
     var i = Math.round(feed.scrollTop / h);
-    if (i !== activeFeed) activate(i);
+    if (i !== activeFeed) {
+      var now = Date.now();
+      var rapid = now - feedLastIdx < 500;
+      feedLastIdx = now;
+      if (rapid) {
+        // A fast multi-screen flick crosses cards within a few hundred ms.
+        // Activating each one wastes resolve requests and decoder slots on
+        // the exact bandwidth the landing video needs, so during rapid
+        // crossings only the settled index is activated.
+        clearTimeout(feedJumpTimer);
+        var st0 = feed.scrollTop;
+        feedJumpTimer = setTimeout(function () { feedSettleActivate(st0); }, 260);
+      } else {
+        clearTimeout(feedJumpTimer);
+        activate(i);
+      }
+    }
     if (i >= feedItems.length - 2) loadFeed();
   }, { passive: true });
   // Long-press 2x boost on the home feed (movement/scroll cancels the timer).
