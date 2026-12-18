@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 128,
-  "version_name": "1.0.28",
+  "version_code": 129,
+  "version_name": "1.0.29",
   "min_sdk": 23,
-  "size": 20006419,
-  "sha256": "9d885b7d83734f3bc07bf30e98fa3a1154b153adc367720b28a92fbb2f645c44",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.28/hongguo-tv-1.0.28.apk",
-  "release_notes": "### 修复\n- 根治部分短剧\"取流失败，点击画面重试\"、同一部剧时好时坏的问题：取流与签名通道实测完全正常，根因是播放内核把视频 CDN 的\"强 ETag 校验头\"当成了硬性条件——红果部分视频源的 CDN 从不返回该头、部分节点随机剥离，导致约四成视频被误判为不可播放。本版将其降级为可选校验（缺失时改用每块数据的字节区间一致性防换源保护，安全性不降），实测此前必挂的视频全部恢复 1080P 秒播",
-  "published_at": "2026-12-18T15:48:53.012230+00:00"
+  "size": 20007076,
+  "sha256": "39187fff8241a8800860ff8024f22bd4535e05081b7f933ada7fa8de02cdc63b",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.29/hongguo-tv-1.0.29.apk",
+  "release_notes": "### 优化\n- 修复首页快速连滑时的切换延迟：实测发现一次惯性连滑会逐屏误激活途经的每张卡片，空耗取流请求与解码器，抢走落点视频刚需要的带宽。现在连续跨屏时只激活最终停留的那部剧，单次正常滑动仍保持原有的瞬时切换（实测 4 连滑的无效激活从 5 次降为 2 次）",
+  "published_at": "2026-12-18T16:57:36.547262+00:00"
 }
