@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 129,
-  "version_name": "1.0.29",
+  "version_code": 130,
+  "version_name": "1.0.30",
   "min_sdk": 23,
-  "size": 20007076,
-  "sha256": "39187fff8241a8800860ff8024f22bd4535e05081b7f933ada7fa8de02cdc63b",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.29/hongguo-tv-1.0.29.apk",
-  "release_notes": "### 优化\n- 修复首页快速连滑时的切换延迟：实测发现一次惯性连滑会逐屏误激活途经的每张卡片，空耗取流请求与解码器，抢走落点视频刚需要的带宽。现在连续跨屏时只激活最终停留的那部剧，单次正常滑动仍保持原有的瞬时切换（实测 4 连滑的无效激活从 5 次降为 2 次）",
-  "published_at": "2026-12-18T16:57:36.547262+00:00"
+  "size": 20014087,
+  "sha256": "c3b3b274870be1a56117a1ed4a48ae1ba04ad858dd571950361772c924bcc16a",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.30/hongguo-tv-1.0.30.apk",
+  "release_notes": "### 优化\n- 播放失败不再空转：旧取流通道连续返回「HTTP 200 空响应」时会自动熔断 10 分钟，直接跳过这些通道去用可用的新通道。实测同一部剧取流失败时，第二次起的失败耗时从 818ms 降到 356ms，且不再反复重新注册匿名设备\n- 播放页地址过期或片源失效时自动换新地址重试（每集最多两次），无需再手动点画面重试；缓冲超过 12 秒无进展时同样自动恢复，位置不丢失\n- 预热窗口加深到第 3 条：首页与播放页都会提前解析后第三条的播放地址并预热视频索引，连续快速滑动时更少等待\n- 播放地址缓存有效期对齐到 20 分钟，且命中缓存前会校验代理任务是否仍在内存——应用被强制停止后不再把失效地址交给播放器白白重试一次\n\n### 新增\n- 播放页「选集」面板新增「更多播放设置」：跳过片头（5/10/15/30 秒）、跳过片尾（自动切下一集）、定时关闭（15/30/60 分钟或播完本集），设置自动保存",
+  "published_at": "2026-12-18T18:07:23.963142+00:00"
 }
