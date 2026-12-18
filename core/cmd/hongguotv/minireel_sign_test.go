@@ -153,6 +153,30 @@ func TestMiniReelPlaybackProfileDoesNotChangeAccountSignature(t *testing.T) {
 	assertMiniReelPlaybackSignature(t, r)
 }
 
+func TestMiniReelVideoTabSignHeadersBindsExactQuery(t *testing.T) {
+	query := url.Values{"aid": {"8662"}, "device_id": {"1234567890123456789"}, "iid": {"2234567890123456789"}, "version_name": {"7.4.3.32"}}.Encode()
+	const stamp = int64(1766080000123)
+	headers := miniReelVideoTabSignHeaders(query, stamp, 0x01020304, 0x04030201)
+	if headers.Get("X-Khronos") != "1766080000" || headers.Get("X-SS-Req-Ticket") != "1766080000123" {
+		t.Fatalf("timestamp headers = %v", headers)
+	}
+	if headers.Get("X-Argus") != playbackArgus(query, nil, 1766080000, 0x01020304) {
+		t.Error("Argus does not bind the exact wire query")
+	}
+	if headers.Get("X-Ladon") != playbackLadon(1766080000, "8662", 0x04030201) {
+		t.Error("Ladon does not bind the timestamp and aid")
+	}
+	if headers.Get("X-Medusa") != "" || headers.Get("X-Gorgon") != "" {
+		t.Error("video_tab signing must not emit account headers")
+	}
+	if got := miniReelVideoTabSignHeaders(query+"&device_id=9", stamp, 0x01020304, 0x04030201).Get("X-Argus"); got == headers.Get("X-Argus") {
+		t.Error("Argus ignored the signed query bytes")
+	}
+	if got := miniReelVideoTabSignHeaders(query, stamp+1000, 0x01020304, 0x04030201).Get("X-Ladon"); got == headers.Get("X-Ladon") {
+		t.Error("Ladon ignored the timestamp")
+	}
+}
+
 func TestMiniReelPlaybackTransportDoesNotLeakSignedURL(t *testing.T) {
 	client := &http.Client{Transport: miniReelTestRoundTripper(func(r *http.Request) (*http.Response, error) {
 		assertMiniReelPlaybackSignature(t, r)

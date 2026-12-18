@@ -1677,52 +1677,60 @@ func miniReelVideoTabOptionsWithClient(ctx context.Context, vid, endpoint string
 		return nil, err
 	}
 	stamp := time.Now().UnixMilli()
+	// The verified 7.4.3.32 video_tab profile (2026-12-18): this exact query,
+	// signed with the 551 envelope, returns the full five-tier bytevc1 model for
+	// anonymous devices. The old 7.1.3.32 shape and any unsigned GET answer an
+	// empty 200 body. device_level=1 keeps 1080p as bytevc1.
 	params := url.Values{
 		"_rticket":                  {strconv.FormatInt(stamp, 10)},
-		"ac":                        {"wifi"},
 		"aid":                       {"8662"},
 		"app_name":                  {"novelread"},
-		"channel":                   {"update_64"},
 		"cdid":                      {device.cdid},
-		"device_brand":              {"Redmi"},
+		"channel":                   {"vivo_8662_64"},
 		"device_id":                 {device.deviceID},
-		"device_platform":           {"android"},
-		"device_type":               {"25053RT47C"},
-		"dpi":                       {"520"},
-		"dragon_device_type":        {"phone"},
-		"host_abi":                  {"arm64-v8a"},
-		"iid":                       {device.installID},
-		"is_android_pad_screen":     {"0"},
-		"language":                  {"zh"},
-		"manifest_version_code":     {"71332"},
-		"need_personal_recommend":   {"1"},
-		"os":                        {"android"},
-		"os_api":                    {"36"},
-		"os_version":                {"16"},
-		"resolution":                {"1280*2772"},
-		"player_so_load":            {"1"},
-		"pv_player":                 {"71332"},
-		"ssmix":                     {"a"},
-		"update_version_code":       {"71332"},
-		"version_code":              {"71332"},
-		"version_name":              {"7.1.3.32"},
-		"compliance_status":         {"0"},
-		"video_id":                  {vid},
-		"video_id_type":             {"0"},
 		"device_level":              {"1"},
+		"device_platform":           {"android"},
+		"device_type":               {"PGT-AN10"},
+		"from_video_id":             {""},
+		"iid":                       {device.installID},
 		"need_all_video_definition": {"1"},
 		"need_mp4_align":            {"0"},
-		"use_os_player":             {"0"},
-		"video_platform":            {"1024"},
+		"os_version":                {"12"},
 		"source":                    {"0"},
-		"from_video_id":             {""},
+		"ts":                        {strconv.FormatInt(stamp/1000, 10)},
+		"update_version_code":       {"74332"},
+		"use_os_player":             {"0"},
+		"video_id":                  {vid},
+		"video_id_type":             {"0"},
+		"video_platform":            {"1024"},
+		"version_code":              {"74332"},
+		"version_name":              {"7.4.3.32"},
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?"+params.Encode(), nil)
+	query := params.Encode()
+	argusNonce, err := protocolRandom()
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", miniReelPlaybackUA)
-	req.Header.Set("Accept", "application/json; charset=utf-8")
+	ladonNonce, err := protocolRandom()
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?"+query, nil)
+	if err != nil {
+		return nil, err
+	}
+	for name, values := range miniReelVideoTabSignHeaders(query, stamp, argusNonce, ladonNonce) {
+		for _, value := range values {
+			req.Header.Add(name, value)
+		}
+	}
+	req.Header.Set("User-Agent", miniReelFallbackUA)
+	req.Header.Set("Accept", "application/json; charset=utf-8,application/x-protobuf")
+	req.Header.Set("Content-Type", "application/json; charset=UTF-8")
+	req.Header.Set("Sdk-Version", "2")
+	req.Header.Set("X-Xs-From-Web", "0")
+	req.Header.Set("Passport-Sdk-Version", "5051452")
+	req.Header.Set("X-Ss-Dp", "8662")
 	if device.cookie != "" {
 		req.Header.Set("Cookie", device.cookie)
 	}

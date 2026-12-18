@@ -51,3 +51,21 @@ func miniReelSignPlaybackRequest(params url.Values, body []byte, stamp int64, de
 	headers.Set("X-Tt-Store-Region-Src", "did")
 	return query, headers, nil
 }
+
+// miniReelVideoTabSignHeaders builds the playback-only 551 envelope for the
+// body-less video_tab GET. The Argus bean binds the exact encoded query that
+// goes on the wire, so callers must sign the same string they request. Like the
+// verified upstream clients, this path sends only X-Argus/X-Ladon/X-Khronos/
+// X-SS-Req-Ticket: no X-Medusa and no X-Gorgon (2026-12-18 live checks show an
+// unsigned or Medusa-carrying GET answers HTTP 200 with an empty body).
+func miniReelVideoTabSignHeaders(query string, stamp int64, argusNonce, ladonNonce uint32) http.Header {
+	ts := uint32(stamp / 1000)
+	values, _ := url.ParseQuery(query)
+	aid := firstNonEmpty(values.Get("aid"), "1967")
+	headers := make(http.Header)
+	headers.Set("X-SS-Req-Ticket", strconv.FormatInt(stamp, 10))
+	headers.Set("X-Khronos", strconv.FormatUint(uint64(ts), 10))
+	headers.Set("X-Argus", playbackArgus(query, nil, ts, argusNonce))
+	headers.Set("X-Ladon", playbackLadon(ts, aid, ladonNonce))
+	return headers
+}

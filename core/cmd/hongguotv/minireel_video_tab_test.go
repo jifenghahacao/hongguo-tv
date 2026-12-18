@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -43,24 +46,54 @@ func TestMiniReelVideoTabUsesOfficialGetShapeAndRegisteredCookies(t *testing.T) 
 			"device_id":                 device.deviceID,
 			"iid":                       device.installID,
 			"cdid":                      device.cdid,
+			"aid":                       "8662",
+			"app_name":                  "novelread",
+			"version_code":              "74332",
+			"version_name":              "7.4.3.32",
+			"channel":                   "vivo_8662_64",
+			"device_platform":           "android",
+			"device_type":               "PGT-AN10",
+			"os_version":                "12",
+			"update_version_code":       "74332",
 		} {
 			if got := r.URL.Query().Get(key); got != want {
 				t.Errorf("query %s = %q, want %q", key, got, want)
 			}
 		}
-		if got := r.Header.Get("User-Agent"); got != miniReelPlaybackUA {
+		if got := r.URL.Query().Get("ts"); got == "" || got != r.Header.Get("X-Khronos") {
+			t.Errorf("query ts = %q, X-Khronos = %q", got, r.Header.Get("X-Khronos"))
+		}
+		if got := r.URL.Query().Get("_rticket"); got == "" || got != r.Header.Get("X-SS-Req-Ticket") {
+			t.Errorf("query _rticket = %q, X-SS-Req-Ticket = %q", got, r.Header.Get("X-SS-Req-Ticket"))
+		}
+		if got := r.Header.Get("User-Agent"); got != miniReelFallbackUA {
 			t.Errorf("User-Agent = %q", got)
 		}
-		if got := r.Header.Get("Accept"); got != "application/json; charset=utf-8" {
+		if got := r.Header.Get("Accept"); got != "application/json; charset=utf-8,application/x-protobuf" {
 			t.Errorf("Accept = %q", got)
 		}
 		if got := r.Header.Get("Cookie"); got != device.cookie {
 			t.Errorf("Cookie = %q, want %q", got, device.cookie)
 		}
-		for _, header := range []string{"X-Medusa", "X-Gorgon", "X-Argus", "X-Ladon"} {
+		for _, header := range []string{"X-Medusa", "X-Gorgon"} {
 			if got := r.Header.Get(header); got != "" {
-				t.Errorf("unexpected full signature header %s=%q", header, got)
+				t.Errorf("unexpected account signature header %s=%q", header, got)
 			}
+		}
+		argus, err := base64.StdEncoding.DecodeString(r.Header.Get("X-Argus"))
+		if err != nil || len(argus) < 2 || argus[0] != 0xf2 || argus[1] != 0x81 {
+			t.Errorf("X-Argus is not a 551 envelope: %q", r.Header.Get("X-Argus"))
+		}
+		ladon, err := base64.StdEncoding.DecodeString(r.Header.Get("X-Ladon"))
+		if err != nil || len(ladon) <= 4 {
+			t.Fatalf("X-Ladon is not a signed envelope: %q", r.Header.Get("X-Ladon"))
+		}
+		ts, tsErr := strconv.ParseUint(r.Header.Get("X-Khronos"), 10, 32)
+		if tsErr != nil {
+			t.Fatalf("X-Khronos = %q", r.Header.Get("X-Khronos"))
+		}
+		if want := playbackLadon(uint32(ts), "8662", binary.LittleEndian.Uint32(ladon)); want != r.Header.Get("X-Ladon") {
+			t.Errorf("X-Ladon does not bind its nonce/timestamp")
 		}
 		response := map[string]any{
 			"code": 0,
