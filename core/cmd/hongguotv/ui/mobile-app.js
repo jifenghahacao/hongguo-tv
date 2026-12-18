@@ -1305,6 +1305,7 @@
     player.classList.remove("open");
     clearInterval(clockTimer); clockTimer = null;
     clearStallWatch();
+    showPSpin(false);
     saveProgress();
     pVideo.pause(); pd.token++; resetPPreload();
     if (cinema) exitCinema();
@@ -1373,6 +1374,7 @@
   // episode gets up to two automatic fresh resolves before control returns to
   // the user, so an expired link never looks like a frozen app.
   var pRecovery = { vid: "", tries: 0, stallTimer: null };
+  function showPSpin(on) { var s = $("#p-spin"); if (s) s.classList.toggle("on", !!on); }
   function resetPRecovery(vid) {
     clearStallWatch();
     if (pRecovery.vid === vid) return;
@@ -1396,10 +1398,11 @@
     if (!vid || !pd.drama || !player.classList.contains("open")) return;
     resetPRecovery(vid);
     if (pRecovery.tries >= 2) {
-      if (!stalled) { toast("取流失败，点重试"); $("#p-center-play").classList.add("show"); }
+      if (!stalled) { showPSpin(false); toast("取流失败，点重试"); $("#p-center-play").classList.add("show"); }
       return;
     }
     pRecovery.tries++;
+    showPSpin(true);
     var token = ++pd.token;
     var key = pd.drama.series_id + ":" + pd.idx;
     delete epCache[key];
@@ -1421,7 +1424,7 @@
         pVideo.load();
       })
       .catch(function () {
-        if (token === pd.token) { toast("取流失败，点重试"); $("#p-center-play").classList.add("show"); }
+        if (token === pd.token) { showPSpin(false); toast("取流失败，点重试"); $("#p-center-play").classList.add("show"); }
       });
   }
   function bindPVideo(el) {
@@ -1450,14 +1453,17 @@
       if (settings.auto && pd.eps[pd.idx + 1]) playEpisode(pd.idx + 1, 0, true);
       else if (pd.eps[pd.idx + 1]) toast("播放完毕");
     });
-    el.addEventListener("playing", function () { if (el === pVideo) { pBridge.classList.remove("on"); clearStallWatch(); } });
-    el.addEventListener("pause", function () { if (el === pVideo) clearStallWatch(); });
-    el.addEventListener("waiting", function () { if (el === pVideo) armStallWatch(); });
-    el.addEventListener("stalled", function () { if (el === pVideo) armStallWatch(); });
+    el.addEventListener("playing", function () { if (el === pVideo) { pBridge.classList.remove("on"); clearStallWatch(); showPSpin(false); } });
+    el.addEventListener("canplay", function () { if (el === pVideo) showPSpin(false); });
+    el.addEventListener("pause", function () { if (el === pVideo) { clearStallWatch(); if (el.readyState >= 2) showPSpin(false); } });
+    el.addEventListener("waiting", function () { if (el === pVideo) { armStallWatch(); showPSpin(true); } });
+    el.addEventListener("stalled", function () { if (el === pVideo) { armStallWatch(); showPSpin(true); } });
+    el.addEventListener("loadstart", function () { if (el === pVideo && el.readyState < 2) showPSpin(true); });
     // A dead/expired src must not leave the player frozen on the cover.
     el.addEventListener("error", function () {
       if (el !== pVideo || !pd.vid) return;
       clearStallWatch();
+      showPSpin(true);
       recoverPlayerSource(pVideo.currentTime || 0, false);
     });
     // Preloader: force the first frame to render while still hidden.
@@ -1484,6 +1490,7 @@
     // Dual-element fast path: the hidden twin already decoded this episode.
     if (pVideoB.dataset.previd === vid && pVideoB.readyState >= 2 && pVideoB.getAttribute("src")) {
       swapPVideo();
+      showPSpin(false);
       var ent = epCache[pd.drama.series_id + ":" + i];
       if (ent) pd.info = ent;
       $("#p-quality-n").textContent = (ent && ent.quality) || "自动";
@@ -1537,8 +1544,9 @@
         if (silent) player.classList.add("hide-ui"); else armHide();
       };
       pVideo.load();
+      showPSpin(true);
     } catch (e) {
-      if (token === pd.token) { toast("取流失败，点重试"); $("#p-center-play").classList.add("show"); }
+      if (token === pd.token) { showPSpin(false); toast("取流失败，点重试"); $("#p-center-play").classList.add("show"); }
     }
   }
   function playP() {
