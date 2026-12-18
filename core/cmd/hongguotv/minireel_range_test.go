@@ -166,7 +166,7 @@ func TestMiniReelFindMoovRequiresFrontLoadedIndex(t *testing.T) {
 	}
 }
 
-func TestMiniReelRangeRejectsIgnoredRangeAndWeakETag(t *testing.T) {
+func TestMiniReelRangeRejectsIgnoredRange(t *testing.T) {
 	for _, test := range []struct {
 		name         string
 		status       int
@@ -174,11 +174,13 @@ func TestMiniReelRangeRejectsIgnoredRangeAndWeakETag(t *testing.T) {
 		contentRange string
 	}{
 		{"ignored Range", http.StatusOK, `"stable"`, ""},
-		{"weak ETag", http.StatusPartialContent, `W/"weak"`, "bytes 0-7/100"},
+		{"ignored Range without validator", http.StatusOK, "", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("ETag", test.etag)
+				if test.etag != "" {
+					w.Header().Set("ETag", test.etag)
+				}
 				if test.contentRange != "" {
 					w.Header().Set("Content-Range", test.contentRange)
 				}
@@ -190,6 +192,43 @@ func TestMiniReelRangeRejectsIgnoredRangeAndWeakETag(t *testing.T) {
 				t.Fatal("unsupported range source was accepted")
 			}
 		})
+	}
+}
+
+func TestMiniReelRangeAcceptsSourceWithoutStrongETag(t *testing.T) {
+	key := bytes.Repeat([]byte{0x29}, 16)
+	iv := []byte{8, 7, 6, 5, 4, 3, 2, 1}
+	plain := []byte("range streaming must work when the CDN omits the ETag validator entirely")
+	block, _ := aes.NewCipher(key)
+	ciphertext := append([]byte(nil), plain...)
+	cipher.NewCTR(block, append(append([]byte(nil), iv...), make([]byte, 8)...)).XORKeyStream(ciphertext, ciphertext)
+	file := makeRangeMP4Fixture(t, ciphertext, iv)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start, end, partial, err := parseMiniReelByteRange(r.Header.Get("Range"), int64(len(file)))
+		if err != nil || !partial {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(file)))
+		w.Header().Set("Content-Length", strconv.FormatInt(end-start+1, 10))
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(file[start : end+1])
+	}))
+	defer upstream.Close()
+	source, err := openMiniReelRangeSource(context.Background(), miniReelOption{URL: upstream.URL, Key: key, Quality: "720P"}, "123456789")
+	if err != nil {
+		t.Fatalf("open validator-less range source: %v", err)
+	}
+	if source.ETag != "" {
+		t.Fatalf("weak validator retained: %q", source.ETag)
+	}
+	sample := source.Samples[0]
+	request := httptest.NewRequest(http.MethodGet, "/minireel-proxy/media/test.mp4", nil)
+	request.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", sample.Offset+11, sample.Offset+26))
+	response := httptest.NewRecorder()
+	serveMiniReelRangeMedia(response, request, source)
+	if response.Code != http.StatusPartialContent || !bytes.Equal(response.Body.Bytes(), plain[11:27]) {
+		t.Fatalf("validator-less source served %d body=%q", response.Code, response.Body.Bytes())
 	}
 }
 

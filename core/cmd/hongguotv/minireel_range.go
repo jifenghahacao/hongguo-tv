@@ -135,8 +135,13 @@ func openMiniReelRangeSource(ctx context.Context, option miniReelOption, vid str
 	}
 	diagnostic.Code = "RANGE_INIT_INVALID"
 	etag := strings.TrimSpace(response.Header.Get("ETag"))
+	// Byte-nginx storage gateways never emit a strong ETag and some CDN nodes
+	// strip it per node, so requiring one breaks playback for a large share
+	// of videos. The per-chunk Content-Range identity check already guards
+	// against a swapped object; keep the ETag only as an optional If-Range
+	// validator and continue without it when absent or weak.
 	if !validMiniReelRangeETag(etag) {
-		return nil, errors.New("upstream has no strong ETag")
+		etag = ""
 	}
 	start, end, length, ok := parseMiniReelContentRange(response.Header.Get("Content-Range"))
 	if !ok || start != 0 || end < start || length <= end || length > miniReelMaxBytes || end > firstEnd {
@@ -190,7 +195,7 @@ func fetchMiniReelInitialPrefix(ctx context.Context, target, etag string, length
 	defer response.Body.Close()
 	diagnostic.HTTPStatus = &response.StatusCode
 	diagnostic.Code = "RANGE_INIT_INVALID"
-	if response.StatusCode != http.StatusPartialContent || strings.TrimSpace(response.Header.Get("ETag")) != etag {
+	if response.StatusCode != http.StatusPartialContent || (etag != "" && strings.TrimSpace(response.Header.Get("ETag")) != etag) {
 		return nil, errors.New("upstream changed while reading MP4 initialization")
 	}
 	start, gotEnd, gotLength, ok := parseMiniReelContentRange(response.Header.Get("Content-Range"))
@@ -454,7 +459,7 @@ func (source *miniReelRangeSource) fetch(ctx context.Context, start, end int64) 
 				response.Body.Close()
 				return nil, errors.New("upstream byte range changed")
 			}
-			if strings.TrimSpace(response.Header.Get("ETag")) != source.ETag {
+			if source.ETag != "" && strings.TrimSpace(response.Header.Get("ETag")) != source.ETag {
 				response.Body.Close()
 				return nil, errors.New("upstream ETag changed")
 			}
@@ -551,7 +556,7 @@ func (source *miniReelRangeSource) refreshURL(ctx context.Context, failedURL str
 	defer probe.Body.Close()
 	start, end, total, ok := parseMiniReelContentRange(probe.Header.Get("Content-Range"))
 	if probe.StatusCode != http.StatusPartialContent || !ok || start != 0 || end != 0 || total != source.Length ||
-		strings.TrimSpace(probe.Header.Get("ETag")) != source.ETag {
+		(source.ETag != "" && strings.TrimSpace(probe.Header.Get("ETag")) != source.ETag) {
 		return errors.New("refreshed media does not match the active stream")
 	}
 	source.mu.Lock()
@@ -566,7 +571,9 @@ func serveMiniReelRangeMedia(w http.ResponseWriter, r *http.Request, source *min
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Cache-Control", "private, max-age=3600")
-	w.Header().Set("ETag", source.ETag)
+	if source.ETag != "" {
+		w.Header().Set("ETag", source.ETag)
+	}
 	miniReelApplyCORS(w.Header())
 	start, end, partial, err := parseMiniReelByteRange(r.Header.Get("Range"), source.Length)
 	if err != nil {
@@ -574,7 +581,7 @@ func serveMiniReelRangeMedia(w http.ResponseWriter, r *http.Request, source *min
 		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
 		return
 	}
-	if partial && r.Header.Get("If-Range") != "" && r.Header.Get("If-Range") != source.ETag {
+	if partial && source.ETag != "" && r.Header.Get("If-Range") != "" && r.Header.Get("If-Range") != source.ETag {
 		partial = false
 	}
 	if partial {
