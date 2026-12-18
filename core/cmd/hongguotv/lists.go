@@ -232,6 +232,9 @@ func parseFeedDramas(cells []any) ([]Drama, FeedParseDiagnostics) {
 		// official client echoes back in rec_filter_info_list (item_id ==
 		// rec_group_id there). There is no literal item_id field in the feed.
 		drama.ItemID = firstNonEmpty(asString(parent["recommend_group_id"]), asString(parent["item_id"]), asString(detailMap["item_id"]))
+		if drama.PublishTime == 0 {
+			drama.PublishTime = asInt64(parent["create_time"])
+		}
 		if badge := rankBadge(parent); badge != "" {
 			drama.RankBadge = badge
 		}

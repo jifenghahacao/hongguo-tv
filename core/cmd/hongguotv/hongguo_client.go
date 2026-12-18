@@ -42,6 +42,8 @@ type Drama struct {
 	Tags                 []string  `json:"tags,omitempty"`
 	Rank                 int       `json:"rank,omitempty"`
 	RankBadge            string    `json:"rank_badge,omitempty"`
+	FeedTagText          string    `json:"feed_tag_text,omitempty"`
+	FeedTagColors        []string  `json:"feed_tag_colors,omitempty"`
 	Heat                 string    `json:"heat,omitempty"`
 	FavoriteText         string    `json:"favorite_text,omitempty"`
 	LikeText             string    `json:"like_text,omitempty"`
@@ -1240,7 +1242,7 @@ func normalizeDrama(value any) (Drama, bool) {
 		Cover:                firstNonEmpty(asString(object["series_cover"]), asString(object["cover"]), asString(object["cover_url"])),
 		Intro:                firstNonEmpty(asString(object["series_intro"]), asString(object["video_desc"]), asString(object["description"])),
 		Score:                firstNonEmpty(asString(object["score"]), asString(object["rating"]), asString(object["scoreText"])),
-		PlayCount:            asInt64(object["play_cnt"]),
+		PlayCount:            firstPositive64(asInt64(object["play_cnt"]), asInt64(object["series_play_cnt"])),
 		EpisodeCount:         firstPositive(asInt(object["episode_cnt"]), asInt(object["episode_total_cnt"])),
 		AccessibleEpisodeCnt: firstPositive(asInt(object["accessible_episode_cnt"]), 0),
 		Vid:                  firstNonEmpty(asString(object["vid"]), asString(object["video_id"])),
@@ -1268,6 +1270,7 @@ func normalizeDrama(value any) (Drama, bool) {
 	if drama.VidList == nil {
 		drama.VidList = asStringSlice(object["episodeVids"])
 	}
+	drama.FeedTagText, drama.FeedTagColors = feedTagInfo(object)
 	if drama.Vid == "" && len(drama.VidList) > 0 {
 		drama.Vid = drama.VidList[0]
 	}

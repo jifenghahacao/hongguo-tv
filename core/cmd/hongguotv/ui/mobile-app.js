@@ -23,6 +23,28 @@
     }
   }, true);
   function num(n) { n = Number(n) || 0; if (n >= 1e8) return (n / 1e8).toFixed(1) + "亿"; if (n >= 1e4) return Math.round(n / 1e4) + "万"; return n ? String(n) : ""; }
+  // Title badge, mirroring the official feed: server-provided tag_info text
+  // with its own gradient palette first; otherwise inferred from the data —
+  // 新剧 = listed within 30 days, 爆剧 = 10M+ plays, 爆款新剧 = both.
+  var HEXC = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+  var BADGE_HOT = "linear-gradient(90deg,#ff8a3d,#ff5533)";
+  var BADGE_NEW = "#2fd5a0";
+  function feedBadge(d) {
+    var text = "", bg = "";
+    if (d.feed_tag_text) {
+      text = d.feed_tag_text;
+      var cs = (d.feed_tag_colors || []).filter(function (c) { return HEXC.test(c); });
+      bg = cs.length > 1 ? "linear-gradient(90deg," + cs.join(",") + ")" : (cs[0] || BADGE_HOT);
+    } else {
+      var isNew = Number(d.publish_time) > 0 && (Date.now() / 1000 - Number(d.publish_time)) < 30 * 86400;
+      var isHot = Number(d.play_count) >= 1e7;
+      if (isNew && isHot) { text = "爆款新剧"; bg = BADGE_HOT; }
+      else if (isNew) { text = "新剧"; bg = BADGE_NEW; }
+      else if (isHot) { text = "爆剧"; bg = BADGE_HOT; }
+    }
+    if (!text) return "";
+    return '<span class="fi-badge" style="background:' + bg + '">' + esc(text) + "</span>";
+  }
 
   async function getJSON(path, params) {
     var q = params ? "?" + new URLSearchParams(params).toString() : "";
@@ -575,7 +597,7 @@
       '<button class="fi-watch">' + ic("play") + '观看完整剧情 · 全' + (d.episode_count || "?") + '集</button>' +
       '<button class="fi-danmaku' + (settings.danmaku ? " on" : "") + '">弹' + (settings.danmaku ? "✓" : "×") + '</button>' +
       '<button class="fi-full-btn">' + ic("full") + '全屏观看</button>' +
-      '<div class="fi-info"><div class="fi-title">' + esc(d.title) + '</div>' +
+      '<div class="fi-info"><div class="fi-title">' + feedBadge(d) + esc(d.title) + '</div>' +
       '<div class="fi-tags">' + tags + '</div><div class="fi-desc">' + esc(d.intro || "") + '</div></div>' +
       '<div class="fi-side">' +
       '<button class="fi-act" data-act="cast">' + ic("cast") + '</button>' +
