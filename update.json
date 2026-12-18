@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 127,
-  "version_name": "1.0.27",
+  "version_code": 128,
+  "version_name": "1.0.28",
   "min_sdk": 23,
-  "size": 20006299,
-  "sha256": "945833ff09d2f387aeff035e3ce4e94a82f3b621112f2ae16d11903f7ab18b0e",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.27/hongguo-tv-1.0.27.apk",
-  "release_notes": "### 新增\n- 首页推荐卡片标题旁上线「新剧 / 爆剧 / 爆款新剧」角标，与红果官方同款：官方下发的标签（含官方渐变色值）直接透传展示；官方未带标签的按短剧数据推断——30 天内上架显示绿色「新剧」，播放量超 1000 万显示橙红渐变「爆剧」，两者兼具显示「爆款新剧」\n- 推荐流补齐官方数据字段：播放量（series_play_cnt）与上架时间（create_time），卡片侧栏\"人在看\"数字同步更准",
-  "published_at": "2026-12-18T15:21:47.608227+00:00"
+  "size": 20006419,
+  "sha256": "9d885b7d83734f3bc07bf30e98fa3a1154b153adc367720b28a92fbb2f645c44",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.28/hongguo-tv-1.0.28.apk",
+  "release_notes": "### 修复\n- 根治部分短剧\"取流失败，点击画面重试\"、同一部剧时好时坏的问题：取流与签名通道实测完全正常，根因是播放内核把视频 CDN 的\"强 ETag 校验头\"当成了硬性条件——红果部分视频源的 CDN 从不返回该头、部分节点随机剥离，导致约四成视频被误判为不可播放。本版将其降级为可选校验（缺失时改用每块数据的字节区间一致性防换源保护，安全性不降），实测此前必挂的视频全部恢复 1080P 秒播",
+  "published_at": "2026-12-18T15:48:53.012230+00:00"
 }
