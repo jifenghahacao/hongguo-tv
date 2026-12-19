@@ -39,6 +39,7 @@ type server struct {
 	phoneSearches        *phoneSearchManager
 	searchHistoryStore   *searchHistoryStore
 	feedHistoryStore     *feedHistoryStore
+	feedbackStore        *feedbackStore
 	uiSettingsStore      *uiSettingsStore
 	feedCacheStore       *feedCacheStore
 	playCacheStore       *playCacheStore
@@ -113,6 +114,10 @@ func main() {
 	if err != nil {
 		log.Printf("prepare feed shown history: %v", err)
 	}
+	s.feedbackStore, err = newFeedbackStore(*dataDir)
+	if err != nil {
+		log.Printf("prepare negative feedback: %v", err)
+	}
 	s.uiSettingsStore, err = newUISettingsStore(*dataDir)
 	if err != nil {
 		log.Printf("prepare ui settings: %v", err)
@@ -154,6 +159,7 @@ func main() {
 	mux.HandleFunc("/api/v1/search/phone", s.phoneSearch)
 	mux.HandleFunc("/api/v1/search-history", s.searchHistory)
 	mux.HandleFunc("/api/v1/feed-history", s.feedHistory)
+	mux.HandleFunc("/api/v1/feedback", s.feedback)
 	mux.HandleFunc("/api/v1/ui-settings", s.uiSettings)
 	mux.HandleFunc("/api/v1/feed-cache", s.feedCache)
 	mux.HandleFunc("/api/v1/category", s.category)
@@ -314,6 +320,11 @@ func (s *server) category(w http.ResponseWriter, r *http.Request) {
 			request.Filters[kind] = r.URL.Query().Get(kind)
 		}
 	}
+	// Disliked dramas ride the same filter_ids channel as the shown history so
+	// the upstream stops recommending them instead of merely hiding them here.
+	if s.feedbackStore != nil {
+		request.Shown = append(request.Shown, s.feedbackStore.snapshot()...)
+	}
 	if _, err := categorySelection(request); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -322,6 +333,11 @@ func (s *server) category(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
+	}
+	if s.feedbackStore != nil {
+		if disliked := s.feedbackStore.snapshot(); len(disliked) > 0 {
+			result.Items = filterDislikedDramas(result.Items, disliked)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": result})
 }

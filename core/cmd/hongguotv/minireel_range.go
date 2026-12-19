@@ -638,10 +638,12 @@ func writeMiniReelRangeRemainder(w http.ResponseWriter, r *http.Request, source 
 		data []byte
 		err  error
 	}
-	// While the browser consumes the current chunk (the local socket write
-	// blocks until the player buffer drains), the next chunk is already being
-	// fetched from the CDN. Only one chunk stays in flight, so a paused
-	// player never burns extra bandwidth.
+	// Double buffering: while the browser consumes the chunk being written
+	// (the local socket write blocks until the player buffer drains), the next
+	// two chunks are already on the wire, so a chunk boundary never waits for a
+	// fresh TCP/TLS round trip. The second slot is only filled after a
+	// successful write, so a paused player still stops after one prefetched
+	// chunk instead of burning bandwidth.
 	fetch := func(from, to int64) chan chunkResult {
 		ch := make(chan chunkResult, 1)
 		go func() {
@@ -650,26 +652,27 @@ func writeMiniReelRangeRemainder(w http.ResponseWriter, r *http.Request, source 
 		}()
 		return ch
 	}
-	chunkEnd := miniReelRangeChunkEnd(start, end)
-	pending := fetch(start, chunkEnd)
-	for {
-		result := <-pending
+	const rangeLookahead = 2
+	pending := make([]chan chunkResult, 0, rangeLookahead)
+	next := start
+	schedule := func(limit int) {
+		for len(pending) < limit && next <= end {
+			chunkEnd := miniReelRangeChunkEnd(next, end)
+			pending = append(pending, fetch(next, chunkEnd))
+			next = chunkEnd + 1
+		}
+	}
+	schedule(1)
+	for len(pending) > 0 {
+		result := <-pending[0]
+		pending = pending[1:]
 		if result.err != nil {
 			return
-		}
-		start = chunkEnd + 1
-		if start <= end {
-			chunkEnd = miniReelRangeChunkEnd(start, end)
-			pending = fetch(start, chunkEnd)
-		} else {
-			pending = nil
 		}
 		if _, err := w.Write(result.data); err != nil {
 			return
 		}
-		if pending == nil {
-			return
-		}
+		schedule(rangeLookahead)
 	}
 }
 

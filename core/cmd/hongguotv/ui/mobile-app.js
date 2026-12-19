@@ -284,7 +284,14 @@
 
   // ---------- sheet ----------
   var sheetWrap = $("#sheet-wrap"), sheetBody = $("#sheet-body");
-  function openSheet(title, html) { $("#sheet-title").textContent = title; sheetBody.innerHTML = html; sheetWrap.classList.add("open"); fadeImgs(sheetBody); }
+  function openSheet(title, html) {
+    $("#sheet-title").textContent = title;
+    sheetBody.innerHTML = html;
+    // Cinema panels slide in from the right; portrait keeps the bottom sheet.
+    sheetWrap.classList.toggle("side", !!cinema);
+    sheetWrap.classList.add("open");
+    fadeImgs(sheetBody);
+  }
   function closeSheet() { sheetWrap.classList.remove("open"); castLock(false); loginSheetCleanup(); }
   $("#sheet-close").addEventListener("click", closeSheet);
   $("#sheet-mask").addEventListener("click", closeSheet);
@@ -678,11 +685,13 @@
     });
     el.querySelector(".fi-desc").addEventListener("click", function (e) {
       e.stopPropagation();
-      if (!d.intro) { openDetail(d); return; }
-      openSheet(d.title || "剧情简介", '<div class="fi-full-intro">' + esc(d.intro) + "</div>" +
-        '<button class="fi-more-btn" id="fi-more-detail">查看完整详情 ›</button>');
+      openSheet(d.title || "剧情简介", (d.intro ? '<div class="fi-full-intro">' + esc(d.intro) + "</div>" : "") +
+        '<button class="fi-more-btn" id="fi-more-detail">查看完整详情 ›</button>' +
+        '<button class="fi-more-btn" id="fi-dislike">不感兴趣</button>');
       var mb = sheetBody.querySelector("#fi-more-detail");
       if (mb) mb.addEventListener("click", function () { closeSheet(); openDetail(d); });
+      var db = sheetBody.querySelector("#fi-dislike");
+      if (db) db.addEventListener("click", function () { closeSheet(); dislikeFeedItem(idx); });
     });
     el.querySelectorAll(".fi-act").forEach(function (b) {
       b.addEventListener("click", function (e) {
@@ -1187,6 +1196,36 @@
   var fBoost = makeBoost(function () { return feedVideo; }, feed, function (t) {
     return t.closest("button, input, a, .fi-seek, .fi-side, .fi-info, .fi-top, .home-cmt");
   });
+
+  // ---------- negative feedback ----------
+  // The card disappears at once and the core keeps suppressing the drama in
+  // later batches (upstream filter_ids + local filter), so it never returns.
+  async function dislikeFeedItem(i) {
+    var it = feedItems[i];
+    if (!it || !it.d || !it.d.series_id) return;
+    try { await postJSON("/api/v1/feedback", { series_id: it.d.series_id }); }
+    catch (e) { toast("反馈失败，请稍后重试"); return; }
+    toast("已反馈，将减少此类推荐");
+    removeFeedItem(i);
+  }
+  function removeFeedItem(i) {
+    var it = feedItems[i];
+    if (!it) return;
+    var h = feed.clientHeight || 1;
+    if (i === activeFeed) { try { feedVideo.pause(); } catch (e) { } }
+    if (it.el && it.el.parentNode) it.el.parentNode.removeChild(it.el);
+    feedItems.splice(i, 1);
+    for (var k = 0; k < feedItems.length; k++) feedItems[k].el.dataset.idx = String(k);
+    // Removing a card shifts everything below it up by one screen; keep the
+    // visible card exactly where it was.
+    if (i < activeFeed) { activeFeed--; feed.scrollTop = Math.max(0, feed.scrollTop - h); return; }
+    if (i > activeFeed) return;
+    var j = Math.min(i, feedItems.length - 1);
+    activeFeed = -1; // force the landing card to activate
+    if (j < 0) { feed.scrollTop = 0; loadFeed(); return; }
+    feed.scrollTop = j * h;
+    activate(j);
+  }
 
   function nextFeedEpisode(it) {
     var d = it.d;
@@ -1940,7 +1979,7 @@
     sent: function (text) { if (feedDanmaku) feedDanmaku.send(text); }
   });
   $("#p-cmt").addEventListener("click", function () { cmtUI.toggle(); });
-  $("#p-speed").addEventListener("click", function () {
+  function openSpeedSheet() {
     var speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
     openSheet("播放速度", '<div class="opt-grid">' + speeds.map(function (s) {
       return '<button class="opt' + (Number(settings.speed) === s ? " on" : "") + '" data-v="' + s + '">' + (s === 1 ? "1.0x（标准）" : s + "x") + "</button>";
@@ -1954,7 +1993,8 @@
         closeSheet();
       });
     });
-  });
+  }
+  $("#p-speed").addEventListener("click", openSpeedSheet);
   function sheetDmArea(cb) {
     var opts = [[25, "1/4 屏"], [50, "1/2 屏"], [75, "3/4 屏"], [100, "全屏"]];
     openSheet("弹幕屏幕占比", '<div class="opt-grid">' + opts.map(function (o) {
@@ -2016,18 +2056,27 @@
       });
     });
   }
-  $("#p-eps").addEventListener("click", function () {
-    openSheet("选择剧集 · 共" + pd.eps.length + "集",
-      '<div class="set-row" data-more="1">' + ic("grid") + '<span class="sr-label">更多播放设置</span><span class="sr-val">跳过片头片尾 · 定时关闭</span></div>' +
-      '<div class="ep-grid">' + pd.eps.map(function (e, i) {
-        return '<button class="ep' + (i === pd.idx ? " on" : "") + '" data-i="' + i + '">' + (e.index || i + 1) + "</button>";
-      }).join("") + "</div>");
-    var more = sheetBody.querySelector("[data-more]");
-    if (more) more.addEventListener("click", sheetMore);
-    sheetBody.querySelectorAll(".ep").forEach(function (b) {
-      b.addEventListener("click", function () { closeSheet(); playEpisode(Number(b.dataset.i), 0); });
-    });
+  // Episode selection is its own page: no half-video/half-black layout, and the
+  // video keeps playing underneath instead of being squeezed by a panel.
+  function openEpsPage() {
+    if (!pd.eps || !pd.eps.length) return;
+    $("#eps-title").textContent = "选集 · 共" + pd.eps.length + "集";
+    $("#eps-grid").innerHTML = pd.eps.map(function (e, i) {
+      return '<button class="ep' + (i === pd.idx ? " on" : "") + '" data-i="' + i + '">' + (e.index || i + 1) + "</button>";
+    }).join("");
+    $("#eps-page").classList.add("open");
+  }
+  function closeEpsPage() { $("#eps-page").classList.remove("open"); }
+  $("#eps-back").addEventListener("click", function () { closeEpsPage(); closePlayer(); closeDetail(); });
+  $("#eps-speed").addEventListener("click", openSpeedSheet);
+  $("#eps-more").addEventListener("click", sheetMore);
+  $("#eps-grid").addEventListener("click", function (e) {
+    var b = e.target.closest(".ep");
+    if (!b) return;
+    closeEpsPage();
+    playEpisode(Number(b.dataset.i), 0);
   });
+  $("#p-eps").addEventListener("click", openEpsPage);
 
   // ---------- drama detail ----------
   var detailEl = $("#detail"), detailDrama = null;
@@ -2850,6 +2899,7 @@
   window.HongguoMobileBack = function () {
     if ($("#rank-page").classList.contains("open")) { closeRankPage(); return true; }
     if (sheetWrap.classList.contains("open")) { closeSheet(); return true; }
+    if ($("#eps-page").classList.contains("open")) { closeEpsPage(); return true; }
     if (player.classList.contains("open")) {
       if (cmtUI.isOpen()) { cmtUI.close(); return true; }
       if (cinema) { exitCinema(); return true; } // fullscreen exits to portrait first
