@@ -182,6 +182,14 @@ func (s *miniReelSourceSequence) next(ctx context.Context) ([]miniReelOption, er
 			d, err = s.sources.tabIdentity.get(requestCtx)
 			if err == nil {
 				options, err = miniReelVideoTabOptionsWithClient(requestCtx, s.vid, s.sources.tabEndpoint, d, s.codecMode, s.sources.client)
+				// A flagged identity answers every episode with HTTP 200 and an
+				// empty body. Register a fresh device and retry this episode
+				// before letting the failure reach the player.
+				if err != nil && miniReelConfirmedEmptyResponse(err) {
+					if rotated, rotateErr := miniReelRotateTabIdentity(requestCtx, s.sources.tabIdentity, s.vid, s.sources.tabEndpoint, s.codecMode, s.sources.client); rotateErr == nil && len(rotated) > 0 {
+						options, err = rotated, nil
+					}
+				}
 			}
 		case miniReelLegacyProvider:
 			if !oldMultiOnly && s.sources.mobileV5 != nil {

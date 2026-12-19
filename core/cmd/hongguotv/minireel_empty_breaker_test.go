@@ -55,6 +55,7 @@ func TestMiniReelEmptyBreakerThresholdCooldownAndReset(t *testing.T) {
 // The measured production waste: every failed episode re-ran the legacy POST
 // group (four HTTP 200 empty responses) and rotated identities again.
 func TestMiniReelSequenceSkipsCoolingChannels(t *testing.T) {
+	resetMiniReelTabRotationGate()
 	var mu sync.Mutex
 	calls := map[string]int{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -93,11 +94,11 @@ func TestMiniReelSequenceSkipsCoolingChannels(t *testing.T) {
 		return snapshot
 	}
 	first := run()
-	if first["/tab"] != 1 || first["/legacy"] == 0 || first["/single"] == 0 {
+	if first["/tab"] == 0 || first["/legacy"] == 0 || first["/single"] == 0 {
 		t.Fatalf("first episode must probe every channel: %v", first)
 	}
 	second := run()
-	if second["/tab"] != 1 {
+	if second["/tab"] == 0 {
 		t.Fatalf("video_tab must always be attempted: %v", second)
 	}
 	if second["/legacy"] != 0 || second["/single"] != 0 {
@@ -108,6 +109,7 @@ func TestMiniReelSequenceSkipsCoolingChannels(t *testing.T) {
 	if third["/legacy"] == 0 || third["/single"] == 0 {
 		t.Fatalf("channels never came back after the cooldown: %v", third)
 	}
+	resetMiniReelTabRotationGate()
 }
 
 func TestMiniReelCachedPlayResidentRejectsDeadProxyPath(t *testing.T) {

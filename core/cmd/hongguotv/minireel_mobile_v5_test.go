@@ -327,6 +327,8 @@ func TestMiniReelMobileV5V77AlternateCancellationAndBackoff(t *testing.T) {
 func TestMiniReelMobileV5SourceSequence(t *testing.T) {
 	for _, mode := range []string{"tab", "v5", "old", "media", "cancel", "business", "register"} {
 		t.Run(mode, func(t *testing.T) {
+			resetMiniReelTabRotationGate()
+			defer resetMiniReelTabRotationGate()
 			var paths []string
 			registered := 0
 			ctx, cancel := context.WithCancel(context.Background())
@@ -374,15 +376,19 @@ func TestMiniReelMobileV5SourceSequence(t *testing.T) {
 				}
 				return nil
 			})
-			want := []string{"/tab", "/mobile"}
-			if mode == "tab" {
-				want = []string{"/tab"}
-			}
-			if mode == "old" || mode == "media" {
-				want = append(want, "/old")
+			want := []string{"/tab"}
+			if mode != "tab" {
+				// A burned identity rotates through two fresh candidates before
+				// the sequence falls through to the next provider.
+				want = []string{"/tab", "/tab", "/tab"}
 			}
 			if mode == "register" {
-				want = []string{"/tab", "/old"}
+				want = append(want, "/old")
+			} else if mode != "tab" {
+				want = append(want, "/mobile")
+				if mode == "old" || mode == "media" {
+					want = append(want, "/old")
+				}
 			}
 			if !reflect.DeepEqual(paths, want) {
 				t.Fatalf("paths=%v want=%v", paths, want)

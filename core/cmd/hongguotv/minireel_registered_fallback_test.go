@@ -39,6 +39,8 @@ func TestMiniReelFreshFallbackVideoTabSuccessReturnsWithoutLegacyRegistration(t 
 func TestMiniReelFreshFallbackSoftwareHEVCUsesPrimaryOrRegisteredFallback(t *testing.T) {
 	for _, fallback := range []bool{false, true} {
 		t.Run(fmt.Sprintf("legacy=%t", fallback), func(t *testing.T) {
+			resetMiniReelTabRotationGate()
+			defer resetMiniReelTabRotationGate()
 			var registrations, tabCalls, legacyCalls int
 			// A HEVC-only episode must reach MPV software decoding. Keep the
 			// unsafe bytevc2 candidate out of both transport paths.
@@ -70,10 +72,14 @@ func TestMiniReelFreshFallbackSoftwareHEVCUsesPrimaryOrRegisteredFallback(t *tes
 				t.Fatalf("software HEVC options=%#v error=%v", options, err)
 			}
 			wantLegacy := 0
+			wantTab := 1
 			if fallback {
 				wantLegacy = 1
+				// The empty tab response rotates through two fresh identities
+				// before the sequence falls through to the legacy channel.
+				wantTab = 1 + miniReelTabRotationCandidates
 			}
-			if tabCalls != 1 || legacyCalls != wantLegacy || registrations != wantLegacy {
+			if tabCalls != wantTab || legacyCalls != wantLegacy || registrations != wantLegacy {
 				t.Fatalf("tab=%d legacy=%d registrations=%d", tabCalls, legacyCalls, registrations)
 			}
 		})
@@ -157,6 +163,8 @@ func TestMiniReelFreshFallbackCancellationAndPermanentFailureStop(t *testing.T) 
 }
 
 func TestMiniReelFreshFallbackEpisodesDoNotConsumeTabIdentity(t *testing.T) {
+	resetMiniReelTabRotationGate()
+	defer resetMiniReelTabRotationGate()
 	var tabRegistrations, legacyRegistrations int
 	var used []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -192,7 +200,8 @@ func TestMiniReelFreshFallbackEpisodesDoNotConsumeTabIdentity(t *testing.T) {
 			t.Fatalf("episode %s: options=%d error=%v", vid, len(options), err)
 		}
 	}
-	if tabRegistrations != 1 || legacyRegistrations != 2 || strings.Join(used, ",") != "1,2" {
+	// The burned identity rotates once; the next episode still reuses it.
+	if tabRegistrations != 1+miniReelTabRotationCandidates || legacyRegistrations != 2 || strings.Join(used, ",") != "1,2" {
 		t.Fatalf("tab=%d legacy=%d used=%v", tabRegistrations, legacyRegistrations, used)
 	}
 }
