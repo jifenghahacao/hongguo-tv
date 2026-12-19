@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 136,
-  "version_name": "1.0.36",
+  "version_code": 137,
+  "version_name": "1.0.37",
   "min_sdk": 23,
-  "size": 20026271,
-  "sha256": "8cb1a3ccb311e6e43bb3a11047cf74196c677c30622006e1a180df2eae802729",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.36/hongguo-tv-1.0.36.apk",
-  "release_notes": "### 修复\n- 修复重新打开应用后首页推荐仍是上次那批视频、内容重复的问题：启动时不再回放上次缓存的推荐列表，改为每次都拉取新的推荐页；并确保先恢复已用分页记录再拉取推荐，避免分页轮换失效",
-  "published_at": "2026-12-19T10:20:48.878525+00:00"
+  "size": 20028288,
+  "sha256": "668a1a7f802c24592700115fa495757c2f2797bed9a3cde901df50c427f1c8f2",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.37/hongguo-tv-1.0.37.apk",
+  "release_notes": "### 修复\n- 修复首页推荐滑动几部后无法继续滑动的问题：拉取到的推荐页如果全是已看过的剧会被本地过滤掉导致没有新卡片；现在每次请求都会携带完整已看历史，遇到空页/重复页会自动继续翻页，实在没有新剧时再放宽旧历史过滤（仍隐藏最近看过的），保证信息流不会卡死",
+  "published_at": "2026-12-19T11:04:25.549087+00:00"
 }
