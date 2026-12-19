@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 135,
-  "version_name": "1.0.35",
+  "version_code": 136,
+  "version_name": "1.0.36",
   "min_sdk": 23,
-  "size": 20027614,
-  "sha256": "8ffc60d6a68ab5aa5292e8d4c795ae9dce29ccc42ab85552a2885e14290fc7f1",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.35/hongguo-tv-1.0.35.apk",
-  "release_notes": "### 修复\n- 修复首页短剧点击画面无法暂停/继续播放：Android WebView 在触摸落在视频元素上时不会合成 click 事件，现改为直接监听触摸结束（与播放页一致），并让视频不再拦截点击；长按 2 倍速松开后也不会再误触发暂停",
-  "published_at": "2026-12-19T07:53:34.591881+00:00"
+  "size": 20026271,
+  "sha256": "8cb1a3ccb311e6e43bb3a11047cf74196c677c30622006e1a180df2eae802729",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.36/hongguo-tv-1.0.36.apk",
+  "release_notes": "### 修复\n- 修复重新打开应用后首页推荐仍是上次那批视频、内容重复的问题：启动时不再回放上次缓存的推荐列表，改为每次都拉取新的推荐页；并确保先恢复已用分页记录再拉取推荐，避免分页轮换失效",
+  "published_at": "2026-12-19T10:20:48.878525+00:00"
 }
