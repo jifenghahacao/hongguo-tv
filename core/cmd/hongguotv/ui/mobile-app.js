@@ -418,13 +418,15 @@
   // ---------- feed ----------
   var feed = $("#feed");
   var feedItems = [];
-  var pager = { session: "", offset: 0, kind: "recommend", loading: false, done: false, shown: {}, renews: 0 };
+  var pager = { session: "", offset: 0, kind: "recommend", loading: false, done: false, shown: {}, renews: 0, emptyPages: 0, relaxed: false };
   // Recent feed impressions (series+item ids). The official client echoes them
   // back in rec_filter_info_list on every page request — that is the exposure
   // signal the recommender uses to profile this device.
   var imprQueue = [];
   // Cross-session dedupe for the recommend cold start (cleared on tab switch).
-  var coldSet = {}, coldTopups = 0;
+  // coldHist keeps the recent seen ids so every page request carries them in
+  // filter_ids, not only the cold-start page.
+  var coldSet = {}, coldTopups = 0, coldHist = [];
   function createFeedVideo() {
     var v = document.createElement("video");
     v.className = "fi-video";
@@ -461,8 +463,8 @@
         // Keep the currently playing drama out of the new list so the switch
         // is always visibly a different video.
         var keep = activeFeed >= 0 && feedItems[activeFeed] ? feedItems[activeFeed].d.series_id : "";
-        pager.kind = s.dataset.kind; pager.session = ""; pager.offset = 0; pager.done = false; pager.shown = {}; pager.renews = 0;
-        coldSet = {}; coldTopups = 0;
+        pager.kind = s.dataset.kind; pager.session = ""; pager.offset = 0; pager.done = false; pager.shown = {}; pager.renews = 0; pager.emptyPages = 0; pager.relaxed = false;
+        coldSet = {}; coldTopups = 0; coldHist = [];
         if (keep) pager.shown[keep] = 1;
         feedVideo.pause(); feedWantPlay = false;
         feedVideo.remove(); fiSeekEl.remove(); // keep them out of the wiped cards
@@ -476,9 +478,28 @@
   function feedParams() {
     var p = { offset: String(pager.offset) };
     if (pager.session) p.session_id = pager.session;
-    var shown = Object.keys(pager.shown);
-    if (shown.length) p.shown = shown.join(",");
+    var shown = [], seen = {};
+    function pushShownId(id) { if (id && !seen[id]) { seen[id] = 1; shown.push(id); } }
+    coldHist.forEach(pushShownId);
+    Object.keys(pager.shown).forEach(pushShownId);
+    if (shown.length) p.shown = shown.slice(0, 180).join(",");
     return p;
+  }
+  // Last resort when every recommend page only returns dramas already seen:
+  // let older history back in (keeping the most recent ones hidden), otherwise
+  // the feed would end after a handful of cards.
+  function relaxFeedFilter() {
+    pager.relaxed = true;
+    pager.emptyPages = 0;
+    pager.renews = 0;
+    pager.done = false;
+    pager.session = "";
+    pager.offset = 0;
+    coldTopups = 0;
+    var keep = coldHist.slice(0, 30);
+    coldSet = {};
+    keep.forEach(function (id) { coldSet[id] = 1; });
+    coldHist = keep;
   }
   // Shown history lives in the core (device data dir), not localStorage: the
   // WebView origin changes with the random core port on every cold start.
@@ -497,8 +518,12 @@
       var rnow = Date.now();
       if (rnow - (pager.renewAt || 0) > 5 * 60 * 1000) pager.renews = 0;
       pager.renewAt = rnow;
-      if (pager.renews >= 6) return;
-      pager.renews++; pager.done = false; pager.session = ""; pager.offset = 0; coldTopups = 0;
+      if (pager.renews >= 6) {
+        if (pager.relaxed) return;
+        relaxFeedFilter();
+      } else {
+        pager.renews++; pager.done = false; pager.session = ""; pager.offset = 0; coldTopups = 0;
+      }
     }
     pager.loading = true;
     try {
@@ -521,28 +546,31 @@
           var page = cand[Math.floor(Math.random() * cand.length)];
           settings.feedOffsets = used.concat([page]).slice(-24); saveSettings();
           p.offset = String(8 * page);
-          var hist = [];
-          try { hist = (await getJSON("/api/v1/feed-history")).items || []; } catch (e) { }
-          // Already watched / favourited / followed dramas never re-enter the
-          // recommend pool, matching the official app's behaviour.
-          try {
-            var lib = await getJSON("/api/v1/library");
-            (lib.entries || []).forEach(function (en) {
-              var id = en.drama && en.drama.series_id;
-              if (id && (en.favorite_at || en.last_played_at)) hist.unshift(id);
-            });
-          } catch (e) { }
-          try {
-            var fol = await getJSON("/api/v1/follow");
-            (fol.items || []).forEach(function (x) {
-              var id = (x.drama && x.drama.series_id) || x.series_id;
-              if (id) hist.unshift(id);
-            });
-          } catch (e) { }
-          var seen = {};
-          hist = hist.filter(function (id) { if (!id || seen[id] || pager.shown[id]) return false; seen[id] = 1; return true; });
-          hist.forEach(function (id) { coldSet[id] = 1; });
-          if (hist.length) p.shown = hist.slice(0, 150).join(",");
+          if (!pager.relaxed) {
+            var hist = [];
+            try { hist = (await getJSON("/api/v1/feed-history")).items || []; } catch (e) { }
+            // Already watched / favourited / followed dramas never re-enter the
+            // recommend pool, matching the official app's behaviour.
+            try {
+              var lib = await getJSON("/api/v1/library");
+              (lib.entries || []).forEach(function (en) {
+                var id = en.drama && en.drama.series_id;
+                if (id && (en.favorite_at || en.last_played_at)) hist.unshift(id);
+              });
+            } catch (e) { }
+            try {
+              var fol = await getJSON("/api/v1/follow");
+              (fol.items || []).forEach(function (x) {
+                var id = (x.drama && x.drama.series_id) || x.series_id;
+                if (id) hist.unshift(id);
+              });
+            } catch (e) { }
+            var seen = {};
+            hist = hist.filter(function (id) { if (!id || seen[id] || pager.shown[id]) return false; seen[id] = 1; return true; });
+            hist.forEach(function (id) { coldSet[id] = 1; });
+            coldHist = hist.slice(0, 150);
+            if (hist.length) p.shown = hist.slice(0, 150).join(",");
+          }
         }
         pager.offset = Number(p.offset);
       }
@@ -554,8 +582,10 @@
         d = await getJSON("/api/v1/lists/" + pager.kind, p);
       }
       var items = d.items || [];
-      if (items.length) pager.renews = 0;
+      var beforeAdd = feedItems.length;
       items.forEach(addFeedItem);
+      var added = feedItems.length - beforeAdd;
+      if (added > 0) pager.renews = 0;
       // A freshly appended neighbor may be the next swipe target: resolve its
       // stream URL and warm the hidden twin right away, not only on activate.
       if (activeFeed >= 0 && feedItems[activeFeed + 1]) {
@@ -571,13 +601,37 @@
         // the feed: the cursor keeps advancing on the next request.
         if (!d.has_more) pager.done = true;
       } else if (!d.has_more || !items.length) pager.done = true;
-      // Upstream filter_ids is approximate; if client-side dedupe left the
-      // first cold page nearly empty, pull more pages so the feed has content.
-      if (pager.kind === "recommend" && !pager.done && feedItems.length < 6 && coldTopups < 3) {
-        coldTopups++;
-        pager.loading = false;
-        loadFeed();
-        return;
+      // Upstream filter_ids is approximate; pages can come back empty or add
+      // nothing once most of the hot pool is in history. Keep advancing so the
+      // feed never stalls at its last card.
+      if (pager.kind === "recommend") {
+        if (added > 0) pager.emptyPages = 0; else pager.emptyPages++;
+        var coldShort = feedItems.length < 6;
+        var starved = added === 0 || (coldShort && coldTopups >= 2);
+        if (!pager.done && coldShort && coldTopups < 2) {
+          coldTopups++;
+          pager.loading = false;
+          loadFeed();
+          return;
+        }
+        if (pager.done && (coldShort || added === 0)) {
+          // Hand back to the renew branch; it stops only when its budget is
+          // exhausted (and by then the filter has been relaxed once).
+          pager.loading = false;
+          loadFeed();
+          return;
+        }
+        if (!pager.done && added === 0 && pager.emptyPages < 2) {
+          pager.loading = false;
+          loadFeed();
+          return;
+        }
+        if (starved && !pager.relaxed) {
+          relaxFeedFilter();
+          pager.loading = false;
+          loadFeed();
+          return;
+        }
       }
     } catch (e) { pager.done = true; }
     pager.loading = false;
