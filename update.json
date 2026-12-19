@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 134,
-  "version_name": "1.0.34",
+  "version_code": 135,
+  "version_name": "1.0.35",
   "min_sdk": 23,
-  "size": 20026384,
-  "sha256": "94df5f5f42f3d6ba2a58f1b4f26b7439fc7efa1dc3585e4fff7270e4be2bd733",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.34/hongguo-tv-1.0.34.apk",
-  "release_notes": "### 修复\n- 修复\"刷几部短剧后全部提示取流失败\"：根因是匿名播放身份被上游标记后，video_tab 对所有剧集一律返回 HTTP 200 空响应，而应用从不更换该身份，只能靠重启应用恢复。现在检测到确认为空响应时，会自动注册新身份并重试当前剧集；实测在真实上游上 0.65 秒内恢复播放（此前该状态持续到重启为止）\n- 身份轮换失败（网络被封或上游协议变更）后 10 分钟内不再重复注册，避免在故障期间加重负担",
-  "published_at": "2026-12-19T04:37:51.483375+00:00"
+  "size": 20027614,
+  "sha256": "8ffc60d6a68ab5aa5292e8d4c795ae9dce29ccc42ab85552a2885e14290fc7f1",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.35/hongguo-tv-1.0.35.apk",
+  "release_notes": "### 修复\n- 修复首页短剧点击画面无法暂停/继续播放：Android WebView 在触摸落在视频元素上时不会合成 click 事件，现改为直接监听触摸结束（与播放页一致），并让视频不再拦截点击；长按 2 倍速松开后也不会再误触发暂停",
+  "published_at": "2026-12-19T07:53:34.591881+00:00"
 }
