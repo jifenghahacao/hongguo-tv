@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 131,
-  "version_name": "1.0.31",
+  "version_code": 132,
+  "version_name": "1.0.32",
   "min_sdk": 23,
-  "size": 20014421,
-  "sha256": "627551d93f8e9dfa9f791bb85f1bd4240b205745e9d9f13e97e3abb6cc138b10",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.31/hongguo-tv-1.0.31.apk",
-  "release_notes": "### 优化\n- 播放页缓冲时新增居中加载动画：切换剧集、换源重试或网络抖动时立即给出反馈，不再出现画面卡住却没有任何提示的情况；恢复播放后动画自动消失",
-  "published_at": "2026-12-18T18:12:42.464190+00:00"
+  "size": 20022543,
+  "sha256": "bebf47471c9e73e82fc1ebd348f1eb54603500f730c725a391b47a966111deb4",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.32/hongguo-tv-1.0.32.apk",
+  "release_notes": "### 新增\n- 首页卡片简介面板新增「不感兴趣」：点击后该剧立即从列表中移除，后续推荐不再出现（同时写入上游过滤与本地过滤，重启应用后依然生效）\n\n### 优化\n- 选集改为独立页面：左上角可返回主页、右侧提供倍速与更多选项，不再出现视频只显示一半、另一侧黑屏的情况；选完自动回到播放\n- 横屏影院模式下，倍速/画质等选择面板改为从右侧弹出（占画面右侧 36%），选择完成后自动收起\n- 播放代理升级为双缓冲预取：写入当前数据块时同时预取后面两块，实测连续读取 6MB 仅需 0.26 秒（约 23MB/s），此前 1MB 就要 0.18 秒",
+  "published_at": "2026-12-19T01:05:55.099392+00:00"
 }
