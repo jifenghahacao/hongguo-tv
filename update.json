@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 133,
-  "version_name": "1.0.33",
+  "version_code": 134,
+  "version_name": "1.0.34",
   "min_sdk": 23,
-  "size": 20023029,
-  "sha256": "aec18f6002d841a8c16d81f91e2f8de03090729dd20f3a6214b3eb228b6edef8",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.33/hongguo-tv-1.0.33.apk",
-  "release_notes": "### 调整\n- 选集恢复为原来的底部弹出面板：上一版改成独立页面后操作路径变长，现按反馈恢复；面板不会向上挤压视频画面，选完自动收起，「更多播放设置」入口保留在面板顶部",
-  "published_at": "2026-12-19T01:14:54.777640+00:00"
+  "size": 20026384,
+  "sha256": "94df5f5f42f3d6ba2a58f1b4f26b7439fc7efa1dc3585e4fff7270e4be2bd733",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.34/hongguo-tv-1.0.34.apk",
+  "release_notes": "### 修复\n- 修复\"刷几部短剧后全部提示取流失败\"：根因是匿名播放身份被上游标记后，video_tab 对所有剧集一律返回 HTTP 200 空响应，而应用从不更换该身份，只能靠重启应用恢复。现在检测到确认为空响应时，会自动注册新身份并重试当前剧集；实测在真实上游上 0.65 秒内恢复播放（此前该状态持续到重启为止）\n- 身份轮换失败（网络被封或上游协议变更）后 10 分钟内不再重复注册，避免在故障期间加重负担",
+  "published_at": "2026-12-19T04:37:51.483375+00:00"
 }
