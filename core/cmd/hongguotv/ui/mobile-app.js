@@ -2056,27 +2056,20 @@
       });
     });
   }
-  // Episode selection is its own page: no half-video/half-black layout, and the
-  // video keeps playing underneath instead of being squeezed by a panel.
-  function openEpsPage() {
-    if (!pd.eps || !pd.eps.length) return;
-    $("#eps-title").textContent = "选集 · 共" + pd.eps.length + "集";
-    $("#eps-grid").innerHTML = pd.eps.map(function (e, i) {
-      return '<button class="ep' + (i === pd.idx ? " on" : "") + '" data-i="' + i + '">' + (e.index || i + 1) + "</button>";
-    }).join("");
-    $("#eps-page").classList.add("open");
-  }
-  function closeEpsPage() { $("#eps-page").classList.remove("open"); }
-  $("#eps-back").addEventListener("click", function () { closeEpsPage(); closePlayer(); closeDetail(); });
-  $("#eps-speed").addEventListener("click", openSpeedSheet);
-  $("#eps-more").addEventListener("click", sheetMore);
-  $("#eps-grid").addEventListener("click", function (e) {
-    var b = e.target.closest(".ep");
-    if (!b) return;
-    closeEpsPage();
-    playEpisode(Number(b.dataset.i), 0);
+  // Episode selection stays a bottom sheet: it never pushes the video up, and
+  // it hides itself as soon as an episode is chosen.
+  $("#p-eps").addEventListener("click", function () {
+    openSheet("选择剧集 · 共" + pd.eps.length + "集",
+      '<div class="set-row" data-more="1">' + ic("grid") + '<span class="sr-label">更多播放设置</span><span class="sr-val">跳过片头片尾 · 定时关闭</span></div>' +
+      '<div class="ep-grid">' + pd.eps.map(function (e, i) {
+        return '<button class="ep' + (i === pd.idx ? " on" : "") + '" data-i="' + i + '">' + (e.index || i + 1) + "</button>";
+      }).join("") + "</div>");
+    var more = sheetBody.querySelector("[data-more]");
+    if (more) more.addEventListener("click", sheetMore);
+    sheetBody.querySelectorAll(".ep").forEach(function (b) {
+      b.addEventListener("click", function () { closeSheet(); playEpisode(Number(b.dataset.i), 0); });
+    });
   });
-  $("#p-eps").addEventListener("click", openEpsPage);
 
   // ---------- drama detail ----------
   var detailEl = $("#detail"), detailDrama = null;
@@ -2899,7 +2892,6 @@
   window.HongguoMobileBack = function () {
     if ($("#rank-page").classList.contains("open")) { closeRankPage(); return true; }
     if (sheetWrap.classList.contains("open")) { closeSheet(); return true; }
-    if ($("#eps-page").classList.contains("open")) { closeEpsPage(); return true; }
     if (player.classList.contains("open")) {
       if (cmtUI.isOpen()) { cmtUI.close(); return true; }
       if (cinema) { exitCinema(); return true; } // fullscreen exits to portrait first
