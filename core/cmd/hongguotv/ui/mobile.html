@@ -41,7 +41,7 @@ input,textarea{user-select:auto;-webkit-user-select:auto}
 .feed-item{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden}
 .fi-scene{position:absolute;inset:0;background:#000}
 .fi-scene .bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.4) 0%,rgba(0,0,0,0) 30%,rgba(0,0,0,.15) 55%,rgba(0,0,0,.78) 100%)}
-.fi-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;background:#000;opacity:0;transition:opacity .22s}
+.fi-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;background:#000;opacity:0;transition:opacity .22s;pointer-events:none}
 .fi-video.playing{opacity:1}
 .fi-scene .bg{position:absolute;inset:0;background-size:cover;background-position:center;filter:saturate(1.05);opacity:0;transition:opacity .4s}
 .fi-scene .bg.on{opacity:1}

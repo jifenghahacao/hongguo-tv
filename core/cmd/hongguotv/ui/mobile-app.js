@@ -661,23 +661,55 @@
     feedItems.push(it);
     el.querySelector(".fi-watch").addEventListener("click", function (e) { e.stopPropagation(); openPlayer(d, 0, 0, false); });
     el.querySelector(".fi-full-btn").addEventListener("click", function (e) { e.stopPropagation(); openPlayer(d, 0, 0, true); });
-    el.querySelector(".fi-play").addEventListener("click", function (e) {
-      e.stopPropagation(); feedVideo.muted = false;
-      var vid = d.vid || (d.vid_list && d.vid_list[0]) || "";
-      if (!feedVideo.getAttribute("src")) resolveFeedPlay(d, vid); else tryPlayFeed();
-      this.classList.remove("show");
-    });
-    // tap the picture to pause/resume, like the official app
-    el.querySelector(".fi-scene").addEventListener("click", function () {
+    var playBtn = el.querySelector(".fi-play");
+    var lastSceneTap = 0;
+    function toggleFeedPlay() {
       if (idx !== activeFeed) return;
       if (feedVideo.paused) {
-        el.querySelector(".fi-play").classList.remove("show");
+        playBtn.classList.remove("show");
         if (feedVideo.getAttribute("src")) tryPlayFeed();
         else resolveFeedPlay(d, d.vid || (d.vid_list && d.vid_list[0]) || "");
       } else {
         feedVideo.pause(); feedWantPlay = false;
-        el.querySelector(".fi-play").classList.add("show");
+        playBtn.classList.add("show");
       }
+    }
+    playBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (Date.now() - lastSceneTap < 400) return; // tail of a scene tap
+      feedVideo.muted = false;
+      var vid = d.vid || (d.vid_list && d.vid_list[0]) || "";
+      if (!feedVideo.getAttribute("src")) resolveFeedPlay(d, vid); else tryPlayFeed();
+      this.classList.remove("show");
+    });
+    // Tap the picture to pause/resume, like the official app. Android WebView
+    // does not synthesize a click when the touch lands on a <video> (the player
+    // page taps on touchend for the same reason), so drive the tap from
+    // touchend and swallow the duplicate click.
+    var sceneEl = el.querySelector(".fi-scene"), sceneTap = null;
+    sceneEl.addEventListener("touchstart", function (e) {
+      if (e.touches.length !== 1) { sceneTap = null; return; }
+      sceneTap = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), moved: false };
+    }, { passive: true, capture: true });
+    sceneEl.addEventListener("touchmove", function (e) {
+      if (!sceneTap || e.touches.length !== 1) return;
+      if (Math.abs(e.touches[0].clientX - sceneTap.x) + Math.abs(e.touches[0].clientY - sceneTap.y) > 14) sceneTap.moved = true;
+    }, { passive: true, capture: true });
+    sceneEl.addEventListener("touchcancel", function () { sceneTap = null; }, { passive: true, capture: true });
+    sceneEl.addEventListener("touchend", function (e) {
+      var s = sceneTap; sceneTap = null;
+      if (!s || s.moved || e.touches.length) return;
+      var p = e.changedTouches && e.changedTouches[0];
+      if (!p || Math.abs(p.clientX - s.x) + Math.abs(p.clientY - s.y) > 14) return;
+      e.preventDefault(); // suppress the synthetic click (long-press boost included)
+      if (Date.now() - s.t > 600) return; // long-press boost / hold, not a tap
+      lastSceneTap = Date.now();
+      toggleFeedPlay();
+    }, { passive: false, capture: true });
+    sceneEl.addEventListener("click", function () {
+      if (Date.now() - lastSceneTap < 400) return;
+      if (typeof fBoost !== "undefined" && fBoost && fBoost.recent()) return;
+      toggleFeedPlay();
     });
     // title → detail page; intro → full-intro sheet (card text is clamped)
     el.querySelector(".fi-title").addEventListener("click", function (e) {

@@ -3,6 +3,11 @@
 版本号规则：`主.次.修订`（对应 GitHub Release tag `v<版本>`，`android/app/build.gradle` 里的 `appVersion`）。
 每次发版运行 `scripts/release_android.ps1`：构建签名 APK → 发布 GitHub Release（附安装包与本版本说明）→ 更新 `update.json` 推送通道。已安装的用户会在启动时（每天最多一次）或「我的 → 检查更新」收到提示并自动下载安装。
 
+## v1.0.35（2026-12-19）
+
+### 修复
+- 修复首页短剧点击画面无法暂停/继续播放：Android WebView 在触摸落在视频元素上时不会合成 click 事件，现改为直接监听触摸结束（与播放页一致），并让视频不再拦截点击；长按 2 倍速松开后也不会再误触发暂停
+
 ## v1.0.34（2026-12-19）
 
 ### 修复
