@@ -562,7 +562,7 @@
         prefetchFeed(feedItems[activeFeed + 1].d);
         preloadFeedNext(feedItems[activeFeed + 1]);
       }
-      if (pager.kind === "recommend") { pushShown(items.map(function (x) { return x.series_id; })); saveFeedCache(); }
+      if (pager.kind === "recommend") pushShown(items.map(function (x) { return x.series_id; }));
       pager.session = d.session_id || pager.session;
       pager.offset = d.next_offset ? d.next_offset : pager.offset + items.length;
       if (pager.kind === "recommend") {
@@ -581,37 +581,6 @@
       }
     } catch (e) { pager.done = true; }
     pager.loading = false;
-  }
-
-  // Cold-start fast path: the previous recommendation batch lives on disk in
-  // the core (WebView localStorage dies with the ephemeral origin), so the
-  // next launch can paint covers and start the first video while the fresh
-  // page is still in flight. Fresh items dedupe against pager.shown.
-  async function bootFeedCache() {
-    try {
-      var c = await getJSON("/api/v1/feed-cache");
-      if (!c || !c.items || !c.items.length || !c.ts || Date.now() - c.ts > 12 * 3600 * 1000) return;
-      if (pager.kind !== "recommend") return;
-      // Rotate the cached batch so every launch opens on a different drama
-      // instead of replaying the same first screen.
-      var n = c.items.length, k = Math.floor(Math.random() * n);
-      for (var j = 0; j < n; j++) addFeedItem(c.items[(k + j) % n]);
-      // Start resolving play URLs immediately — don't wait for activate()'s
-      // serial path; the srcCache hit then makes the first frame instant.
-      for (var q = 0; q < Math.min(3, feedItems.length); q++) {
-        var cd = feedItems[q].d;
-        prefetchFeed(cd, (cd.vid_list && cd.vid_list[0]) || cd.vid);
-      }
-      if (feedItems.length) activate(0);
-    } catch (e) { }
-  }
-  var feedCacheTimer = null;
-  function saveFeedCache() {
-    if (pager.kind !== "recommend" || !feedItems.length) return;
-    clearTimeout(feedCacheTimer);
-    feedCacheTimer = setTimeout(function () {
-      postJSON("/api/v1/feed-cache", { items: feedItems.slice(0, 24).map(function (x) { return x.d; }) }).catch(function () { });
-    }, 1500);
   }
 
   function addFeedItem(d) {
@@ -2913,8 +2882,10 @@
     } catch (e) { }
   }
   speedLabel();
-  loadSettingsFromCore();
-  bootFeedCache().then(function () { return loadFeed(); }).then(function () {
+  // Settings must land before loadFeed picks a cold-start page, otherwise the
+  // recently-used feedOffsets are overwritten with a single entry and launches
+  // can keep landing on the same recommendation page.
+  loadSettingsFromCore().then(function () { return loadFeed(); }).then(function () {
     if (activeFeed < 0 && feedItems.length) activate(0);
     setTimeout(notifyStartupReady, 4500);
   });
