@@ -651,7 +651,7 @@
     var favLabel = d.favorite_text ? '<small class="fav-n">' + esc(String(d.favorite_text)) + '</small>' : heat;
     el.innerHTML =
       '<div class="fi-scene"><div class="bg" style="background-image:' + (coverOf(d) ? 'url(' + esc(coverOf(d)) + '),linear-gradient(160deg,' + c[0] + ',' + c[1] + ')' : 'linear-gradient(160deg,' + c[0] + ',' + c[1] + ')') + '"></div>' +
-      '<div class="fi-danmaku-layer" style="position:absolute;top:0;left:0;right:0;height:var(--dm-area,25%);z-index:3;pointer-events:none;overflow:hidden"></div></div>' +
+      '<div class="fi-danmaku-layer" style="position:absolute;top:72px;left:0;right:0;height:var(--dm-area,25%);z-index:3;pointer-events:none;overflow:hidden"></div></div>' +
       '<button class="fi-watch">' + ic("play") + '观看完整剧情 · 全' + (d.episode_count || "?") + '集</button>' +
       '<button class="fi-danmaku' + (settings.danmaku ? " on" : "") + '">弹' + (settings.danmaku ? "✓" : "×") + '</button>' +
       '<button class="fi-full-btn">' + ic("full") + '全屏观看</button>' +
@@ -2249,10 +2249,12 @@
   $("#d-follow").addEventListener("click", function () {
     if (!detailDrama) return;
     var on = !this.classList.contains("on");
-    postJSON("/api/v1/follow", { series_id: detailDrama.series_id, enabled: on }).then(function () {
+    var d = detailDrama;
+    var meta = { series_id: d.series_id, title: d.title || "", cover: d.cover || "", cover_fallback: d.cover_fallback || "", intro: d.intro || "", episode_count: d.episode_count || 0, tags: d.tags || [], favorite_text: d.favorite_text || "", play_count: d.play_count || 0 };
+    postJSON("/api/v1/follow", { series_id: d.series_id, enabled: on, drama: meta }).then(function () {
       $("#d-follow").classList.toggle("on", on); $("#d-follow").textContent = on ? "已追剧" : "+ 追剧";
       toast(on ? "已加入追更" : "已取消追更");
-    }).catch(function (e) { toast(e.message || "请先登录账号"); });
+    }).catch(function (e) { toast(e.message || "操作失败，请重试"); });
   });
   $("#d-epgrid").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-i]");

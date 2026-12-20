@@ -40,6 +40,7 @@ type server struct {
 	searchHistoryStore   *searchHistoryStore
 	feedHistoryStore     *feedHistoryStore
 	feedbackStore        *feedbackStore
+	followStore          *followStore
 	uiSettingsStore      *uiSettingsStore
 	feedCacheStore       *feedCacheStore
 	playCacheStore       *playCacheStore
@@ -117,6 +118,10 @@ func main() {
 	s.feedbackStore, err = newFeedbackStore(*dataDir)
 	if err != nil {
 		log.Printf("prepare negative feedback: %v", err)
+	}
+	s.followStore, err = newFollowStore(*dataDir)
+	if err != nil {
+		log.Printf("prepare local follow list: %v", err)
 	}
 	s.uiSettingsStore, err = newUISettingsStore(*dataDir)
 	if err != nil {
@@ -427,19 +432,27 @@ func (s *server) follow(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		client, generation, err := s.accounts.listClient(true)
-		if err != nil {
-			writeError(w, http.StatusUnauthorized, err.Error())
-			return
+		var result ListResult
+		if client, generation, lerr := s.accounts.listClient(true); lerr == nil {
+			remote, rerr := client.FollowUpdates(r.Context(), q)
+			if !s.accounts.sameGeneration(generation) {
+				writeError(w, http.StatusConflict, errAccountChanged.Error())
+				return
+			}
+			if rerr == nil {
+				result = remote
+			} else {
+				log.Printf("follow: upstream list unavailable: %v", rerr)
+			}
 		}
-		result, err := client.FollowUpdates(r.Context(), q)
-		if !s.accounts.sameGeneration(generation) {
-			writeError(w, http.StatusConflict, errAccountChanged.Error())
-			return
+		if s.followStore != nil {
+			result.Items = mergeLocalFollows(s.followStore.snapshot(), result.Items)
+			if result.Source == "" {
+				result.Source = "local_follow"
+			}
 		}
-		if err != nil {
-			writeError(w, http.StatusBadGateway, err.Error())
-			return
+		if result.Items == nil {
+			result.Items = []Drama{}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": result})
 		return
@@ -451,24 +464,29 @@ func (s *server) follow(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		SeriesID string `json:"series_id"`
 		Enabled  *bool  `json:"enabled"`
+		Drama    *Drama `json:"drama"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&body); err != nil || body.Enabled == nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&body); err != nil || body.Enabled == nil || !validID(body.SeriesID) || body.SeriesID == "0" {
 		writeError(w, http.StatusBadRequest, "追更参数无效")
 		return
 	}
-	client, generation, err := s.accounts.listClient(true)
-	if err != nil {
-		writeError(w, http.StatusUnauthorized, err.Error())
-		return
+	if s.followStore != nil {
+		d := Drama{SeriesID: body.SeriesID}
+		if body.Drama != nil {
+			d = *body.Drama
+			d.SeriesID = body.SeriesID
+		}
+		if err := s.followStore.set(d, *body.Enabled); err != nil {
+			writeError(w, http.StatusInternalServerError, "保存追更失败，请重试")
+			return
+		}
 	}
-	err = client.SetFollowUpdate(r.Context(), body.SeriesID, *body.Enabled)
-	if !s.accounts.sameGeneration(generation) {
-		writeError(w, http.StatusConflict, errAccountChanged.Error())
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
-		return
+	// Upstream subscribe needs a logged-in account; keep it best-effort so the
+	// local 追更 still works anonymously or when the upstream is unavailable.
+	if client, _, lerr := s.accounts.listClient(true); lerr == nil {
+		if uerr := client.SetFollowUpdate(r.Context(), body.SeriesID, *body.Enabled); uerr != nil {
+			log.Printf("follow: upstream sync pending: %v", uerr)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "following_update": *body.Enabled})
 }
