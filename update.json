@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 137,
-  "version_name": "1.0.37",
+  "version_code": 138,
+  "version_name": "1.0.38",
   "min_sdk": 23,
-  "size": 20028288,
-  "sha256": "668a1a7f802c24592700115fa495757c2f2797bed9a3cde901df50c427f1c8f2",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.37/hongguo-tv-1.0.37.apk",
-  "release_notes": "### 修复\n- 修复首页推荐滑动几部后无法继续滑动的问题：拉取到的推荐页如果全是已看过的剧会被本地过滤掉导致没有新卡片；现在每次请求都会携带完整已看历史，遇到空页/重复页会自动继续翻页，实在没有新剧时再放宽旧历史过滤（仍隐藏最近看过的），保证信息流不会卡死",
-  "published_at": "2026-12-19T11:04:25.549087+00:00"
+  "size": 20039180,
+  "sha256": "1133095db228810277e3f7dc28534e4643627154b8610554a64a8603431b5e48",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.38/hongguo-tv-1.0.38.apk",
+  "release_notes": "### 修复\n- 修复首页弹幕与顶部“推荐/新剧/漫剧”标签重叠的问题，弹幕区域整体下移到顶栏下方\n- 修复“追更”点击无效、我的-追更为空的问题：追更改为本地持久化保存（不再依赖登录账号），点击追更/取消追更立即生效并出现在“我的-追更”，登录状态下仍会尽力同步到红果账号",
+  "published_at": "2026-12-20T06:40:29.472642+00:00"
 }
