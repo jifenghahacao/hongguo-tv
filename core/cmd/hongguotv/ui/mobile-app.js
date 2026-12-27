@@ -46,12 +46,18 @@
     return '<span class="fi-badge" style="background:' + bg + '">' + esc(text) + "</span>";
   }
 
-  async function getJSON(path, params) {
+  async function getJSON(path, params, timeoutMs) {
     var q = params ? "?" + new URLSearchParams(params).toString() : "";
-    var r = await fetch(path + q);
-    var j = await r.json().catch(function () { return {}; });
-    if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status);
-    return j.data;
+    var ctrl = timeoutMs && window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs) : null;
+    try {
+      var r = await fetch(path + q, ctrl ? { signal: ctrl.signal } : undefined);
+      var j = await r.json().catch(function () { return {}; });
+      if (!r.ok || !j.ok) throw new Error(j.error || "HTTP " + r.status);
+      return j.data;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
   async function postJSON(path, body) {
     var r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -478,7 +484,7 @@
   var feedVideoB = createFeedVideo();
   feedVideoB.muted = true;
   var fiSeekEl = document.getElementById("fi-seek");
-  var activeFeed = -1, playToken = 0, feedWantPlay = false;
+  var activeFeed = -1, playToken = 0, feedWantPlay = false, feedStarted = false;
   var feedDanmakuLayer = null, feedDanmaku = null;
 
   // top overlay for home
@@ -826,6 +832,7 @@
     }
     var vid = d.vid || (d.vid_list && d.vid_list[0]) || "";
     feedWantPlay = false;
+    feedStarted = false;
     feedPlayRetries = 0;
     clearTimeout(feedPlayRetryTimer); feedPlayRetryTimer = null;
     clearTimeout(feedStallTimer); feedStallTimer = null;
@@ -1103,11 +1110,12 @@
     var entry = srcCache[vid] = { loading: true };
     // prefetch=1: background priority inside the core, never competes with
     // the currently visible feed video's range fetches.
-    entry.p = getJSON("/api/v1/play/info", { series_id: d.series_id, vid: vid, quality: settings.quality, mode: "range", fallback: "1", prefetch: "1" })
+    entry.p = getJSON("/api/v1/play/info", { series_id: d.series_id, vid: vid, quality: settings.quality, mode: "range", fallback: "1", prefetch: "1" }, 6000)
       .then(function (info) { entry.path = info.path; entry.w = info.video_width || 0; entry.h = info.video_height || 0; entry.loading = false; return entry; })
       .catch(function () { if (srcCache[vid] === entry) delete srcCache[vid]; });
   }
   function applyFeedSrc(d, vid, hit) {
+    feedStarted = false;
     feedPlayRetries = 0;
     clearTimeout(feedPlayRetryTimer); feedPlayRetryTimer = null;
     feedVideo.src = hit.path;
@@ -1120,14 +1128,14 @@
     clearTimeout(feedStallTimer);
     feedStallTimer = setTimeout(function () {
       var it = feedItems[activeFeed];
-      if (!it || it.d !== d || !feedWantPlay) return;
-      if (feedVideo.readyState >= 2 || feedVideo.currentTime > 0) return;
+      if (!it || it.d !== d || !feedWantPlay || feedStarted) return;
+      if (feedVideo.currentTime > 0) return;
       var vid2 = d.vid || (d.vid_list && d.vid_list[0]) || "";
       if (!vid2 || feedVideo.dataset.stallvid === vid2) return;
       feedVideo.dataset.stallvid = vid2;
       delete srcCache[vid2];
       resolveFeedPlay(d, vid2, true);
-    }, 8000);
+    }, 4500);
     feedDanmaku.clear();
     feedDanmaku.load(d.series_id, vid, 180000);
     // Warm the next episode's URL so the auto-chain at "ended" skips the
@@ -1153,7 +1161,7 @@
       if (token !== playToken) return;
       if (!info || !info.path) info = await getJSON("/api/v1/play/info", fresh
         ? { series_id: d.series_id, vid: vid, quality: settings.quality, mode: "range", fallback: "1", nc: "1" }
-        : { series_id: d.series_id, vid: vid, quality: settings.quality, mode: "range", fallback: "1" });
+        : { series_id: d.series_id, vid: vid, quality: settings.quality, mode: "range", fallback: "1" }, 6000);
       if (token !== playToken) return;
       srcCache[vid] = { path: info.path, w: info.video_width || 0, h: info.video_height || 0 };
       applyFeedSrc(d, vid, srcCache[vid]);
@@ -1183,14 +1191,14 @@
     feedWantPlay = true;
     var p = feedVideo.play();
     if (p && p.catch) p.catch(function () {
-      if (!feedWantPlay || !feedVideo.paused) return;
+      if (!feedWantPlay || feedStarted) return;
       // Autoplay can be rejected briefly on cold start (WebView still hidden
       // behind the native splash); retry before asking the user to tap.
       if (feedPlayRetries < 5) {
         feedPlayRetries++;
         clearTimeout(feedPlayRetryTimer);
         feedPlayRetryTimer = setTimeout(function () {
-          if (feedWantPlay && feedVideo.paused && activeFeed >= 0) tryPlayFeed();
+          if (feedWantPlay && !feedStarted && activeFeed >= 0) tryPlayFeed();
         }, 350 * feedPlayRetries);
         return;
       }
@@ -1201,7 +1209,7 @@
   // Cold start can reject the first play() while the WebView is still hidden;
   // resume as soon as the page becomes visible again.
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && feedWantPlay && feedVideo.paused && activeFeed >= 0) tryPlayFeed();
+    if (!document.hidden && feedWantPlay && !feedStarted && activeFeed >= 0) tryPlayFeed();
   });
   var feedDragging = false;
   function bindFeedVideo(el) {
@@ -1209,6 +1217,7 @@
       if (el !== feedVideo) return;
       el.classList.add("playing");
       el.dataset.failedvid = "";
+      feedStarted = true;
       feedPlayRetries = 0;
       clearTimeout(feedPlayRetryTimer); feedPlayRetryTimer = null;
       clearTimeout(feedStallTimer); feedStallTimer = null;
@@ -3328,7 +3337,7 @@
   var feedBootTimer = setInterval(function () {
     if (++feedBootTicks > 14) { clearInterval(feedBootTimer); return; }
     if (castState.casting || activeFeed < 0) return;
-    if (feedWantPlay && feedVideo.paused && homeIsVisible() && !homePageCovered()) tryPlayFeed();
+    if (feedWantPlay && !feedStarted && homeIsVisible() && !homePageCovered()) tryPlayFeed();
   }, 700);
   // unmute feed audio on first user tap
   document.addEventListener("click", function () { feedVideo.muted = false; }, { once: true });
