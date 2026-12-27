@@ -140,6 +140,42 @@ input,textarea{user-select:auto;-webkit-user-select:auto}
 #rp-list .rank-card .rs{margin-top:10px;font-size:13px;color:var(--sub)}
 #rp-list .rank-card .tags,#rp-list .rank-card .play-btn{display:none}
 .rp-badge{position:absolute;top:0;left:0;z-index:4;background:linear-gradient(135deg,#ff5a5a,#ff2d55);color:#fff;font-size:11px;font-weight:700;padding:3px 10px;border-radius:0 0 10px 0}
+.up-week{display:flex;gap:6px;padding:12px 12px 6px;overflow-x:auto;scrollbar-width:none}
+.up-week::-webkit-scrollbar{display:none}
+.up-day{flex:1 0 44px;min-width:44px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 2px 6px;border-radius:12px;background:var(--panel);border:1px solid transparent;color:var(--sub);font-size:12px;transition:transform .12s}
+.up-day:active{transform:scale(.94)}
+.up-day b{font-size:14px;font-weight:700;color:var(--txt)}
+.up-day small{font-size:10px;line-height:1.3}
+.up-day em{font-style:normal;font-size:9px;line-height:1.4;padding:0 5px;border-radius:6px;background:rgba(255,255,255,.08);color:var(--sub)}
+.up-day.on{background:linear-gradient(135deg,var(--orange),var(--red));border-color:transparent;color:#fff}
+.up-day.on b{color:#fff}
+.up-day.on em{background:rgba(0,0,0,.18);color:#fff}
+.up-count{font-size:11px;color:var(--sub)}
+.up-list{padding:2px 12px 24px;display:flex;flex-direction:column;gap:10px}
+.up-card{display:flex;gap:12px;align-items:stretch;padding:10px;border-radius:14px;background:var(--panel);border:1px solid var(--line);transition:transform .15s}
+.up-card:active{transform:scale(.98)}
+.up-card .cover{width:82px;border-radius:9px}
+.up-card .up-info{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:5px}
+.up-card .up-t{font-size:15px;font-weight:700;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.up-card .up-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10px;color:var(--sub)}
+.up-card .up-time{font-size:11px;color:var(--red);font-weight:600}
+.up-card .up-sub{font-size:11px;line-height:1.45;color:var(--sub);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.up-badge{display:inline-block;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:700;color:#fff;background:var(--red);line-height:1.5}
+.up-badge.watch{background:linear-gradient(90deg,#ff7a1a,#ff2d55)}
+.up-badge.hot{background:linear-gradient(90deg,#ff9f1c,#ff5a3c)}
+.up-badge.series{background:#3b6cff}
+.up-badge.reserved{background:#1fbf8f}
+.up-watch{padding:4px 0 2px}
+.up-watch-title{font-size:14px;font-weight:700;padding:8px 16px 8px;display:flex;align-items:center;gap:6px}
+.up-watch-title small{font-size:11px;color:var(--sub);font-weight:400}
+.up-watch-list{display:flex;gap:10px;overflow-x:auto;padding:0 16px 6px;scrollbar-width:none}
+.up-watch-list::-webkit-scrollbar{display:none}
+.up-watch-card{flex:none;width:112px;padding:8px;border-radius:12px;background:var(--panel);border:1px solid var(--line);transition:transform .15s}
+.up-watch-card:active{transform:scale(.97)}
+.up-watch-card .cover{width:100%;margin-bottom:6px}
+.up-watch-card .uw-t{font-size:12px;font-weight:700;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.up-watch-card .uw-s{font-size:10px;color:var(--red);line-height:1.4;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.up-empty{padding:44px 16px;text-align:center;color:var(--sub);font-size:13px;line-height:1.7}
 .rank-bar{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 4px}
 .rank-bar b{font-size:17px}
 .rank-bar button{font-size:12px;color:var(--sub);background:var(--panel2);padding:6px 12px;border-radius:14px}
@@ -620,6 +656,19 @@ input,textarea{user-select:auto;-webkit-user-select:auto}
       <div class="rp-chips" id="rp-chips"></div>
       <div class="rp-note" id="rp-note">榜单每日更新 · 点击剧目直接观看</div>
       <div class="rp-list" id="rp-list"></div>
+    </div>
+  </div>
+  <div class="rank-page" id="upcoming-page">
+    <div class="rp-head"><button class="icon-btn" id="up-back"><svg class="ic"><use href="#i-chev"/></svg></button>
+      <div class="rp-tabs"><span class="on">即将更新</span></div>
+      <button class="icon-btn" id="up-search"><svg class="ic"><use href="#i-search"/></svg></button>
+    </div>
+    <div class="up-week" id="up-week"></div>
+    <div class="rp-body" id="up-body">
+      <div class="up-watch" id="up-watch" style="display:none"></div>
+      <div class="rp-title-row"><h2 id="up-day-title"></h2><span class="up-count" id="up-day-count"></span></div>
+      <div class="rp-note" id="up-note">未来一周上新日历 · 动态更新</div>
+      <div class="up-list" id="up-list"></div>
     </div>
   </div>
   <div class="sheet-wrap" id="sheet-wrap">

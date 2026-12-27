@@ -13,7 +13,7 @@ import (
 
 func TestDefaultDirectoryChainValid(t *testing.T) {
 	list, err := validateDirectoryEndpoints(defaultDirectoryEndpoints())
-	if err != nil || len(list) != 5 || list[0].ID != "multi_video_detail" || list[4].Parser != "items" {
+	if err != nil || len(list) != 7 || list[0].ID != "multi_video_detail_preload" || list[1].ID != "multi_video_detail" || list[6].Parser != "items" {
 		t.Fatalf("default chain invalid: %+v err=%v", list, err)
 	}
 	body := directoryEndpointBody(list[0], "12345")
@@ -23,7 +23,7 @@ func TestDefaultDirectoryChainValid(t *testing.T) {
 	if _, ok := body["biz_param"].(map[string]any); !ok {
 		t.Fatal("nested biz_param lost")
 	}
-	query := directoryEndpointQuery(list[4], "12345")
+	query := directoryEndpointQuery(list[6], "12345")
 	if query["book_id"] != "12345" || query["need_version"] != "true" {
 		t.Fatalf("query substitution failed: %+v", query)
 	}
@@ -107,7 +107,7 @@ func TestProtocolServiceKeepsDefaultsOnBadManifest(t *testing.T) {
 		service.mirrors = []string{s.URL}
 		list := service.endpointsFor(context.Background())
 		s.Close()
-		if len(list) != 5 || list[0].ID != "multi_video_detail" {
+		if len(list) != 7 || list[0].ID != "multi_video_detail_preload" {
 			t.Fatalf("bad manifest replaced defaults: %q -> %+v", body, list)
 		}
 		if attempts == 0 {

@@ -41,6 +41,7 @@ type server struct {
 	feedHistoryStore     *feedHistoryStore
 	feedbackStore        *feedbackStore
 	followStore          *followStore
+	upcomingCache        upcomingCache
 	uiSettingsStore      *uiSettingsStore
 	feedCacheStore       *feedCacheStore
 	playCacheStore       *playCacheStore
@@ -165,6 +166,7 @@ func main() {
 	mux.HandleFunc("/api/v1/search-history", s.searchHistory)
 	mux.HandleFunc("/api/v1/feed-history", s.feedHistory)
 	mux.HandleFunc("/api/v1/feedback", s.feedback)
+	mux.HandleFunc("/api/v1/upcoming", s.upcoming)
 	mux.HandleFunc("/api/v1/ui-settings", s.uiSettings)
 	mux.HandleFunc("/api/v1/feed-cache", s.feedCache)
 	mux.HandleFunc("/api/v1/category", s.category)

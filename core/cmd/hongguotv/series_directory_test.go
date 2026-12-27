@@ -157,10 +157,10 @@ func TestSeriesDirectoryRepairsPreviewAndPreservesMetadata(t *testing.T) {
 					return
 				}
 				switch r.URL.Path {
-				case "/novel/player/multi_video_detail/v1":
+				case "/novel/player/multi_video_detail/preload/v1", "/novel/player/multi_video_detail/v1":
 					reads.Add(1)
 					var body map[string]any
-					if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || body["series_id"] != directoryFixtureID || body["dr_scene"] != "preload" || r.Header.Get("X-Gorgon") == "" || r.Header.Get("X-Medusa") == "" || r.Header.Get("Cookie") != "" {
+					if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || body["series_id"] != directoryFixtureID || body["dr_scene"] != "preload" || r.Header.Get("X-Medusa") == "" || r.Header.Get("X-Khronos") == "" || r.Header.Get("X-Helios") == "" || r.Header.Get("Cookie") != "" {
 						t.Error("invalid signed anonymous directory request")
 					}
 					if mode == "app-down" {
@@ -169,7 +169,7 @@ func TestSeriesDirectoryRepairsPreviewAndPreservesMetadata(t *testing.T) {
 					}
 					b, _ := json.Marshal(directoryFixture(t))
 					w.Write(b)
-				case "/novel/player/multi_video_detail/player/v1", "/novel/player/video_detail/v1", "/reading/bookapi/directory/all_items/v/":
+				case "/novel/player/multi_video_detail/player/v1", "/novel/player/video_detail/v1", "/novel/player/video_detail/v1/", "/reading/bookapi/directory/all_items/v/":
 					io.WriteString(w, `{"code":0,"data":{}}`)
 				default:
 					t.Errorf("unexpected path %s", r.URL.Path)

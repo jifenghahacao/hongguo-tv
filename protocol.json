@@ -2,6 +2,29 @@
   "schema": 1,
   "directory": [
     {
+      "id": "multi_video_detail_preload",
+      "host": "passport",
+      "method": "POST",
+      "path": "/novel/player/multi_video_detail/preload/v1",
+      "parser": "app",
+      "order": 5,
+      "enabled": true,
+      "body": {
+        "dr_scene": "preload",
+        "series_id": "{{series_id}}",
+        "biz_param": {
+          "detail_page_version": 0,
+          "disable_digg_stat": false,
+          "disable_video_relate_book": false,
+          "need_all_video_definition": false,
+          "need_mp4_align": false,
+          "source": 7,
+          "use_os_player": false,
+          "use_server_dns": false
+        }
+      }
+    },
+    {
       "id": "multi_video_detail",
       "host": "passport",
       "method": "POST",
@@ -83,10 +106,31 @@
         "biz_param": {
           "caller_scene": "single_col",
           "detail_page_version": 0,
+          "from_video_id": "",
           "need_all_video_definition": false,
+          "need_mp4_align": false,
           "source": 4,
-          "use_os_player": false,
-          "use_server_dns": false,
+          "video_id_type": 1
+        }
+      }
+    },
+    {
+      "id": "video_detail_signed",
+      "host": "passport",
+      "method": "POST",
+      "path": "/novel/player/video_detail/v1/",
+      "parser": "vidlist",
+      "order": 45,
+      "enabled": true,
+      "body": {
+        "series_id": "{{series_id}}",
+        "biz_param": {
+          "caller_scene": "single_col",
+          "detail_page_version": 0,
+          "from_video_id": "",
+          "need_all_video_definition": false,
+          "need_mp4_align": false,
+          "source": 4,
           "video_id_type": 1
         }
       }

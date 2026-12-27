@@ -451,12 +451,13 @@
     var top = document.createElement("div");
     top.className = "fi-top";
     top.style.position = "absolute"; top.style.zIndex = "20";
-    top.innerHTML = '<div class="fi-tabs"><span class="on" data-kind="recommend">推荐</span><span data-kind="new">新剧</span><span data-kind="manga">漫剧</span><span data-kind="theater">剧场</span></div>' +
+    top.innerHTML = '<div class="fi-tabs"><span class="on" data-kind="recommend">推荐</span><span data-kind="new">新剧</span><span data-kind="manga">漫剧</span><span data-kind="upcoming">即将更新</span><span data-kind="theater">剧场</span></div>' +
       '<button class="icon-btn" id="home-search">' + ic("search") + '</button>';
     $("#page-home").appendChild(top);
     top.querySelector("#home-search").addEventListener("click", function () { switchTab("search"); });
     top.querySelectorAll(".fi-tabs span").forEach(function (s) {
       s.addEventListener("click", function () {
+        if (s.dataset.kind === "upcoming") { openUpcomingPage(); return; }
         if (s.dataset.kind === "theater") { switchTab("theater"); return; }
         if (s.classList.contains("on") && feedItems.length) return;
         top.querySelectorAll(".fi-tabs span").forEach(function (x) { x.classList.toggle("on", x === s); });
@@ -2329,6 +2330,124 @@
   }
   $("#rp-back").addEventListener("click", closeRankPage);
   $("#rp-search").addEventListener("click", function () { closeRankPage(); switchTab("search"); });
+
+  // ---------- upcoming week (首页顶部「即将更新」) ----------
+  var upData = null, upDay = 0, upLoadSeq = 0;
+  function upcomingCoverHTML(d) {
+    var c = hashColor(d.series_id);
+    return '<div class="cover' + (coverOf(d) ? " has-img" : "") + '" style="--c1:' + c[0] + ";--c2:" + c[1] + '">' + (coverOf(d) ? '<img src="' + esc(coverOf(d)) + '" alt="">' : '<span class="cover-art">' + esc((d.title || "").slice(0, 1)) + "</span>") + "</div>";
+  }
+  function upcomingPublishLabel(d) {
+    if (Number(d.publish_time) > 0) {
+      var dt = new Date(Number(d.publish_time) * 1000);
+      if (!isNaN(dt.getTime())) {
+        var hh = ("0" + dt.getHours()).slice(-2), mm = ("0" + dt.getMinutes()).slice(-2);
+        var hm = (dt.getHours() || dt.getMinutes()) ? " " + hh + ":" + mm : "";
+        return (dt.getMonth() + 1) + "月" + dt.getDate() + "日" + hm + " 上线";
+      }
+    }
+    return d.publish_text || "即将上线";
+  }
+  function upcomingBadgeHTML(it) {
+    if (!it || !it.badge) return "";
+    var cls = it.reason === "watch" ? "watch" : it.reason === "hot" ? "hot" : it.reason === "series" ? "series" : it.reason === "reserved" ? "reserved" : "";
+    return '<span class="up-badge ' + cls + '">' + esc(it.badge) + "</span>";
+  }
+  async function loadUpcoming() {
+    var seq = ++upLoadSeq;
+    if (!upData) {
+      $("#up-week").innerHTML = "";
+      $("#up-watch").style.display = "none";
+      $("#up-list").innerHTML = '<div class="loading">正在整理未来一周上新…</div>';
+    }
+    try {
+      var d = await getJSON("/api/v1/upcoming");
+      if (seq !== upLoadSeq) return;
+      upData = d || {};
+      var days = upData.days || [];
+      if (upDay >= days.length) upDay = Math.max(0, days.length - 1);
+      renderUpcoming();
+    } catch (e) {
+      if (seq !== upLoadSeq) return;
+      if (upData) toast(e.message || "更新失败");
+      else {
+        $("#up-day-title").textContent = "即将更新";
+        $("#up-day-count").textContent = "";
+        $("#up-list").innerHTML = '<div class="up-empty">上新日历暂时加载失败<br>' + esc(e.message || "请稍后重试") + "</div>";
+      }
+    }
+  }
+  function renderUpcoming() {
+    var days = (upData && upData.days) || [];
+    var week = $("#up-week");
+    if (!days.length) {
+      week.innerHTML = "";
+      $("#up-list").innerHTML = '<div class="up-empty">暂时没有上新数据</div>';
+      return;
+    }
+    if (upDay < 0 || upDay >= days.length) upDay = 0;
+    week.innerHTML = days.map(function (day, i) {
+      return '<button class="up-day' + (i === upDay ? " on" : "") + '" data-i="' + i + '"><b>' + esc(day.label) + '</b><small>' + esc(day.display) + '</small><em>' + Number(day.count || (day.items || []).length) + "</em></button>";
+    }).join("");
+    week.querySelectorAll(".up-day").forEach(function (b) {
+      b.addEventListener("click", function () {
+        upDay = Number(b.dataset.i);
+        renderUpcoming();
+        $("#up-body").scrollTop = 0;
+      });
+    });
+    var active = week.querySelector(".up-day.on");
+    if (active && active.scrollIntoView) { try { active.scrollIntoView({ inline: "center", block: "nearest" }); } catch (e) { } }
+    var watching = upData.watching || [];
+    var wEl = $("#up-watch");
+    if (watching.length) {
+      wEl.style.display = "";
+      wEl.innerHTML = '<div class="up-watch-title">你追的剧即将更新<small>根据观看历史 / 追更优先展示</small></div><div class="up-watch-list">' + watching.map(function (it, i) {
+        return '<div class="up-watch-card" data-i="' + i + '">' + upcomingCoverHTML(it) + '<div class="uw-t">' + esc(it.title || "剧集") + '</div><div class="uw-s">' + esc(it.subtitle || upcomingPublishLabel(it)) + "</div></div>";
+      }).join("") + "</div>";
+      wEl.querySelectorAll(".up-watch-card").forEach(function (card) {
+        card.addEventListener("click", function () { openDetail(watching[Number(card.dataset.i)]); });
+      });
+      fadeImgs(wEl);
+    } else {
+      wEl.style.display = "none";
+      wEl.innerHTML = "";
+    }
+    var day = days[upDay] || days[0];
+    var items = day.items || [];
+    $("#up-day-title").textContent = day.label + " " + day.display;
+    $("#up-day-count").textContent = items.length + " 部";
+    $("#up-note").textContent = "动态展示未来一周上新 · 你追的剧、热门系列优先";
+    var list = $("#up-list");
+    if (!items.length) {
+      list.innerHTML = '<div class="up-empty">这一天暂时没有上新短剧</div>';
+      return;
+    }
+    list.innerHTML = items.map(function (it, i) {
+      var extra = it.episode_count ? "<span>全" + it.episode_count + "集</span>" : "";
+      var sub = it.subtitle || it.intro || "";
+      return '<div class="up-card" data-i="' + i + '">' + upcomingCoverHTML(it) +
+        '<div class="up-info"><div class="up-t">' + esc(it.title || "剧集") + "</div>" +
+        '<div class="up-meta">' + upcomingBadgeHTML(it) + '<span class="up-time">' + esc(upcomingPublishLabel(it)) + "</span>" + extra + "</div>" +
+        (sub ? '<div class="up-sub">' + esc(sub) + "</div>" : "") + "</div></div>";
+    }).join("");
+    list.querySelectorAll(".up-card").forEach(function (card) {
+      card.addEventListener("click", function () { openDetail(items[Number(card.dataset.i)]); });
+    });
+    fadeImgs(list);
+  }
+  function openUpcomingPage() {
+    $("#upcoming-page").classList.add("open");
+    $("#tabbar").classList.add("hidden");
+    bindPullRefresh($("#up-body"), function () { loadUpcoming(); });
+    if (upData) renderUpcoming(); else loadUpcoming();
+  }
+  function closeUpcomingPage() {
+    $("#upcoming-page").classList.remove("open");
+    $("#tabbar").classList.remove("hidden");
+  }
+  $("#up-back").addEventListener("click", closeUpcomingPage);
+  $("#up-search").addEventListener("click", function () { closeUpcomingPage(); switchTab("search"); });
   async function selectRank(o) {
     $("#rp-list").innerHTML = skRank(6);
     document.querySelector(".rp-body").scrollTop = 0;
@@ -2957,6 +3076,7 @@
       closePlayer(); return true;
     }
     if (detailEl.classList.contains("open")) { closeDetail(); return true; }
+    if ($("#upcoming-page").classList.contains("open")) { closeUpcomingPage(); return true; }
     if (homeCmt.isOpen()) { homeCmt.close(); return true; }
     if (drawer.classList.contains("open")) { closeDrawer(); return true; }
     if (!$("#page-home").classList.contains("active")) { switchTab("home"); return true; }
@@ -2969,7 +3089,7 @@
   // Native AppUpdater consults canShowAppUpdate() before every prompt and
   // only fires the startup check once the page opts in via setPromptAllowed.
   window.HongguoTV.canShowAppUpdate = function () {
-    return !sheetWrap.classList.contains("open") && !player.classList.contains("open") && !$("#rank-page").classList.contains("open");
+    return !sheetWrap.classList.contains("open") && !player.classList.contains("open") && !$("#rank-page").classList.contains("open") && !$("#upcoming-page").classList.contains("open");
   };
   // Auto-prompt suppression: same version won't re-appear on launch for 24h
   // after the user dismisses it (manual "检查更新" always shows).

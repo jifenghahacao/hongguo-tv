@@ -64,13 +64,15 @@ func defaultDirectoryEndpoints() []directoryEndpoint {
 	}
 	singleBody := map[string]any{
 		"series_id": "{{series_id}}",
-		"biz_param": map[string]any{"caller_scene": "single_col", "detail_page_version": 0, "need_all_video_definition": false, "source": 4, "use_os_player": false, "use_server_dns": false, "video_id_type": 1},
+		"biz_param": map[string]any{"caller_scene": "single_col", "detail_page_version": 0, "from_video_id": "", "need_all_video_definition": false, "need_mp4_align": false, "source": 4, "video_id_type": 1},
 	}
 	return []directoryEndpoint{
+		{ID: "multi_video_detail_preload", Host: "passport", Method: http.MethodPost, Path: seriesDetailPreloadPath, Body: preloadBody, Parser: "app"},
 		{ID: "multi_video_detail", Host: "passport", Method: http.MethodPost, Path: "/novel/player/multi_video_detail/v1", Body: preloadBody, Parser: "app"},
 		{ID: "multi_video_detail_api", Host: "api", Method: http.MethodPost, Path: "/novel/player/multi_video_detail/v1", Body: preloadBody, Parser: "app"},
-		{ID: "multi_video_detail_player", Host: "passport", Method: http.MethodPost, Path: "/novel/player/multi_video_detail/player/v1", Body: playerBody, Parser: "app"},
+		{ID: "multi_video_detail_player", Host: "passport", Method: http.MethodPost, Path: seriesDetailPlayerPath, Body: playerBody, Parser: "app"},
 		{ID: "video_detail", Host: "passport", Method: http.MethodPost, Path: "/novel/player/video_detail/v1", Body: singleBody, Parser: "vidlist"},
+		{ID: "video_detail_signed", Host: "passport", Method: http.MethodPost, Path: seriesDetailSinglePath, Body: singleBody, Parser: "vidlist"},
 		{ID: "all_items", Host: "api", Method: http.MethodGet, Path: "/reading/bookapi/directory/all_items/v/", Query: map[string]string{"book_id": "{{series_id}}", "need_version": "true"}, Parser: "items"},
 	}
 }
