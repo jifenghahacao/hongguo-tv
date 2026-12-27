@@ -459,9 +459,9 @@
   // coldHist keeps the recent seen ids so every page request carries them in
   // filter_ids, not only the cold-start page.
   var coldSet = {}, coldTopups = 0, coldHist = [];
-  // The first upward swipe on the initial first drama replaces the pending
-  // recommendation batch with a freshly fetched one.
-  var homeRefreshArmed = true, homeRefreshBusy = false, feedRefreshSwipeAt = 0;
+  // Pull-down refresh replaces the recommendation batch with a freshly fetched
+  // one while the 推荐 tab label turns into a spinning refresh icon.
+  var homeRefreshBusy = false, feedRefreshSwipeAt = 0;
   function createFeedVideo() {
     var v = document.createElement("video");
     v.className = "fi-video";
@@ -495,7 +495,6 @@
         if (s.dataset.kind === "upcoming") { openUpcomingPage(); return; }
         if (s.dataset.kind === "theater") { switchTab("theater"); return; }
         if (s.classList.contains("on") && feedItems.length) return;
-        homeRefreshArmed = s.dataset.kind === "recommend";
         homeResumePending = false;
         top.querySelectorAll(".fi-tabs span").forEach(function (x) { x.classList.toggle("on", x === s); });
         // Keep the currently playing drama out of the new list so the switch
@@ -728,6 +727,7 @@
       if (idx !== activeFeed) return;
       if (feedVideo.paused) {
         playBtn.classList.remove("show");
+        feedPlayRetries = 0; clearTimeout(feedPlayRetryTimer); feedPlayRetryTimer = null;
         if (feedVideo.getAttribute("src")) tryPlayFeed();
         else resolveFeedPlay(d, d.vid || (d.vid_list && d.vid_list[0]) || "");
       } else {
@@ -739,6 +739,7 @@
       e.stopPropagation();
       if (Date.now() - lastSceneTap < 400) return; // tail of a scene tap
       feedVideo.muted = false;
+      feedPlayRetries = 0; clearTimeout(feedPlayRetryTimer); feedPlayRetryTimer = null;
       var vid = d.vid || (d.vid_list && d.vid_list[0]) || "";
       if (!feedVideo.getAttribute("src")) resolveFeedPlay(d, vid); else tryPlayFeed();
       this.classList.remove("show");
@@ -812,7 +813,6 @@
   }
   function activate(i) {
     if (i === activeFeed || !feedItems[i]) return;
-    if (i > 0) homeRefreshArmed = false;
     if (homeCmt) homeCmt.close(); // switching drama closes the comment panel
     activeFeed = i;
     var it = feedItems[i];
@@ -826,6 +826,9 @@
     }
     var vid = d.vid || (d.vid_list && d.vid_list[0]) || "";
     feedWantPlay = false;
+    feedPlayRetries = 0;
+    clearTimeout(feedPlayRetryTimer); feedPlayRetryTimer = null;
+    clearTimeout(feedStallTimer); feedStallTimer = null;
     feed.querySelectorAll(".fi-play.show").forEach(function (x) { x.classList.remove("show"); });
     it.el.appendChild(fiSeekEl);
     feedDanmakuLayer = it.el.querySelector(".fi-danmaku-layer");
@@ -1093,6 +1096,7 @@
   // Cache resolved play URLs so swiping to the next drama starts instantly
   // instead of waiting for /play/info (which caused the black flash).
   var srcCache = {};
+  var feedPlayRetries = 0, feedPlayRetryTimer = null, feedStallTimer = null;
   function prefetchFeed(d, vidArg) {
     var vid = vidArg || d.vid || (d.vid_list && d.vid_list[0]) || "";
     if (!vid || srcCache[vid]) return;
@@ -1104,6 +1108,8 @@
       .catch(function () { if (srcCache[vid] === entry) delete srcCache[vid]; });
   }
   function applyFeedSrc(d, vid, hit) {
+    feedPlayRetries = 0;
+    clearTimeout(feedPlayRetryTimer); feedPlayRetryTimer = null;
     feedVideo.src = hit.path;
     feedVideo.playbackRate = settings.speed || 1;
     feedVideo.classList.toggle("landscape", hit.w > hit.h);
@@ -1111,6 +1117,17 @@
     if (fullBtn) fullBtn.classList.toggle("show", hit.w > hit.h);
     feedVideo.currentTime = 0;
     tryPlayFeed();
+    clearTimeout(feedStallTimer);
+    feedStallTimer = setTimeout(function () {
+      var it = feedItems[activeFeed];
+      if (!it || it.d !== d || !feedWantPlay) return;
+      if (feedVideo.readyState >= 2 || feedVideo.currentTime > 0) return;
+      var vid2 = d.vid || (d.vid_list && d.vid_list[0]) || "";
+      if (!vid2 || feedVideo.dataset.stallvid === vid2) return;
+      feedVideo.dataset.stallvid = vid2;
+      delete srcCache[vid2];
+      resolveFeedPlay(d, vid2, true);
+    }, 8000);
     feedDanmaku.clear();
     feedDanmaku.load(d.series_id, vid, 180000);
     // Warm the next episode's URL so the auto-chain at "ended" skips the
@@ -1118,9 +1135,17 @@
     var li = (d.vid_list || []).indexOf(vid);
     if (li >= 0 && d.vid_list[li + 1]) prefetchFeed(d, d.vid_list[li + 1]);
   }
-  async function resolveFeedPlay(d, vid, fresh) {
+  async function resolveFeedPlay(d, vid, fresh, attempt) {
     var token = ++playToken;
-    if (!vid) { feedVideo.removeAttribute("src"); return; }
+    attempt = attempt || 0;
+    if (!vid) {
+      feedVideo.removeAttribute("src");
+      hideFeedSpin();
+      toast("该剧暂无可播放片源");
+      var mb = feedItems[activeFeed] && feedItems[activeFeed].el.querySelector(".fi-play");
+      if (mb) mb.classList.add("show");
+      return;
+    }
     var hit = fresh ? null : srcCache[vid];
     if (hit && hit.path) { applyFeedSrc(d, vid, hit); return; }
     try {
@@ -1133,11 +1158,23 @@
       srcCache[vid] = { path: info.path, w: info.video_width || 0, h: info.video_height || 0 };
       applyFeedSrc(d, vid, srcCache[vid]);
     } catch (e) {
-      if (token === playToken) {
-        toast("取流失败，点画面重试");
-        var el = feedItems[activeFeed] && feedItems[activeFeed].el;
-        if (el) el.querySelector(".fi-play").classList.add("show");
+      if (token !== playToken) return;
+      // Cold start can hit a transient upstream/session failure; retry a
+      // couple of times before surfacing an error so the first drama never
+      // freezes on its cover.
+      if (attempt < 2) {
+        setTimeout(function () {
+          if (token !== playToken) return;
+          var it = feedItems[activeFeed];
+          if (!it || it.d !== d || !homeIsVisible()) return;
+          resolveFeedPlay(d, vid, true, attempt + 1);
+        }, 700 * (attempt + 1));
+        return;
       }
+      hideFeedSpin();
+      toast("取流失败，点画面重试");
+      var el = feedItems[activeFeed] && feedItems[activeFeed].el;
+      if (el) el.querySelector(".fi-play").classList.add("show");
     }
   }
   function tryPlayFeed() {
@@ -1146,6 +1183,17 @@
     feedWantPlay = true;
     var p = feedVideo.play();
     if (p && p.catch) p.catch(function () {
+      if (!feedWantPlay || !feedVideo.paused) return;
+      // Autoplay can be rejected briefly on cold start (WebView still hidden
+      // behind the native splash); retry before asking the user to tap.
+      if (feedPlayRetries < 5) {
+        feedPlayRetries++;
+        clearTimeout(feedPlayRetryTimer);
+        feedPlayRetryTimer = setTimeout(function () {
+          if (feedWantPlay && feedVideo.paused && activeFeed >= 0) tryPlayFeed();
+        }, 350 * feedPlayRetries);
+        return;
+      }
       var el = feedItems[activeFeed] && feedItems[activeFeed].el;
       if (el) el.querySelector(".fi-play").classList.add("show");
     });
@@ -1161,6 +1209,9 @@
       if (el !== feedVideo) return;
       el.classList.add("playing");
       el.dataset.failedvid = "";
+      feedPlayRetries = 0;
+      clearTimeout(feedPlayRetryTimer); feedPlayRetryTimer = null;
+      clearTimeout(feedStallTimer); feedStallTimer = null;
       hideFeedSpin();
       notifyStartupReady(); // first visible frame → native splash may step aside
       var itm = feedItems[activeFeed] && feedItems[activeFeed].el;
@@ -1267,11 +1318,6 @@
     var j = Math.round(feed.scrollTop / (feed.clientHeight || 1));
     if (j !== activeFeed) activate(j);
   }
-  // Once the user moves off the first card, an upward swipe is normal
-  // next-drama navigation again.
-  feed.addEventListener("scroll", function () {
-    if (feed.scrollTop > 4) homeRefreshArmed = false;
-  }, { passive: true });
   feed.addEventListener("scroll", function () {
     var h = feed.clientHeight || 1;
     var i = Math.round(feed.scrollTop / h);
@@ -1295,13 +1341,25 @@
     if (i >= feedItems.length - 2) loadFeed();
   }, { passive: true });
 
-  // Swipe up on the very first drama right after entering home to fetch and
-  // play a fresh recommendation batch (armed once per fresh 推荐 feed; later
-  // swipes behave as normal next-drama navigation).
+  function setRecommendRefreshing(on) {
+    var tab = document.querySelector('.fi-tabs span[data-kind="recommend"]');
+    if (!tab) return;
+    if (on) {
+      if (!tab.classList.contains("refreshing")) {
+        tab.classList.add("refreshing");
+        tab.innerHTML = ic("refresh");
+      }
+    } else if (tab.classList.contains("refreshing")) {
+      tab.classList.remove("refreshing");
+      tab.textContent = "推荐";
+    }
+  }
+  // Pulling down on the first drama fetches and plays a fresh recommendation
+  // batch; the 推荐 tab shows a spinning refresh icon while it loads.
   async function refreshHomeFeed() {
     if (homeRefreshBusy) return;
     homeRefreshBusy = true;
-    homeRefreshArmed = false;
+    setRecommendRefreshing(true);
     showTopTip("正在刷新推荐…", 0);
     try {
       var cur = (activeFeed >= 0 && feedItems[activeFeed] && feedItems[activeFeed].d) || null;
@@ -1350,6 +1408,7 @@
       if (!batch) throw new Error("empty");
       if (activeFeed !== 0 || !homeIsVisible() || homePageCovered()) {
         hideTopTip();
+        setRecommendRefreshing(false);
         homeRefreshBusy = false;
         return;
       }
@@ -1378,55 +1437,65 @@
       batch.forEach(addFeedItem);
       pushShown(batch.map(function (x) { return x.series_id; }));
       hideTopTip();
+      setRecommendRefreshing(false);
       toast("已刷新推荐");
       if (feedItems.length) activate(0); else loadFeed();
     } catch (e) {
       hideTopTip();
+      setRecommendRefreshing(false);
       toast("刷新失败，请稍后重试");
-      if (activeFeed === 0 && homeIsVisible() && !homePageCovered()) homeRefreshArmed = true;
     }
     homeRefreshBusy = false;
   }
 
   (function () {
-    var start = null;
-    function canRefresh() {
-      return homeRefreshArmed && !homeRefreshBusy && activeFeed === 0 && feed.scrollTop <= 2 && feedItems.length > 0;
+    var pull = null;
+    var PULL_TRIGGER = 70;
+    function canPullRefresh() {
+      return !homeRefreshBusy && activeFeed === 0 && feed.scrollTop <= 2 && feedItems.length > 0;
     }
     feed.addEventListener("touchstart", function (e) {
-      start = null;
-      if (!canRefresh() || e.touches.length !== 1) return;
+      pull = null;
+      if (!canPullRefresh() || e.touches.length !== 1) return;
       if (e.target.closest("button, input, .fi-seek, .fi-side, .fi-top, .fi-danmaku, .home-cmt")) return;
-      start = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), active: false };
+      pull = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), active: false, dy: 0 };
     }, { passive: true, capture: true });
     feed.addEventListener("touchmove", function (e) {
-      if (!start || e.touches.length !== 1) return;
-      if (typeof fBoost !== "undefined" && fBoost && (fBoost.isBoosting() || fBoost.recent())) { start = null; hideTopTip(); return; }
-      if (Date.now() - start.t > 1100) { start = null; hideTopTip(); return; }
-      var dx = e.touches[0].clientX - start.x, dy = e.touches[0].clientY - start.y;
-      if (!start.active) {
-        if (dy < -10 && Math.abs(dy) > Math.abs(dx) * 1.1) {
-          start.active = true;
-          showTopTip("继续上滑 · 松开刷新推荐", 0);
-        } else if (Math.abs(dx) > 12 || dy > 12) { start = null; return; }
+      if (!pull || e.touches.length !== 1) return;
+      if (typeof fBoost !== "undefined" && fBoost && (fBoost.isBoosting() || fBoost.recent())) { pull = null; hideTopTip(); return; }
+      if (Date.now() - pull.t > 1400) { pull = null; hideTopTip(); setRecommendRefreshing(false); return; }
+      var dx = e.touches[0].clientX - pull.x, dy = e.touches[0].clientY - pull.y;
+      if (!pull.active) {
+        if (dy > 10 && dy > Math.abs(dx) * 1.1) {
+          pull.active = true;
+          setRecommendRefreshing(true);
+          showTopTip("下拉刷新推荐", 0);
+        } else if (Math.abs(dx) > 12 || dy < -12) { pull = null; return; }
       }
-      if (start.active) {
+      if (pull.active) {
         e.preventDefault();
-        if (dy <= -70) showTopTip("松开刷新推荐", 0);
+        pull.dy = dy;
+        showTopTip(dy >= PULL_TRIGGER ? "松开刷新推荐" : "下拉刷新推荐", 0);
       }
     }, { passive: false, capture: true });
-    function endGesture(e) {
-      if (!start) return;
+    function endPull(e) {
+      if (!pull) return;
       var p = e.changedTouches && e.changedTouches[0];
-      var dx = p ? p.clientX - start.x : 0, dy = p ? p.clientY - start.y : 0;
-      var hit = start.active && dy <= -70 && Math.abs(dy) > Math.abs(dx) * 1.1;
-      if (start.active) feedRefreshSwipeAt = Date.now();
-      start = null;
+      var dx = p ? p.clientX - pull.x : 0, dy = p ? p.clientY - pull.y : pull.dy;
+      var wasActive = pull.active;
+      var hit = wasActive && dy >= PULL_TRIGGER && Math.abs(dy) > Math.abs(dx) * 1.1;
+      if (wasActive) feedRefreshSwipeAt = Date.now();
+      pull = null;
       hideTopTip();
       if (hit) refreshHomeFeed();
+      else if (wasActive) setRecommendRefreshing(false);
     }
-    feed.addEventListener("touchend", endGesture, { passive: true, capture: true });
-    feed.addEventListener("touchcancel", function () { start = null; hideTopTip(); }, { passive: true, capture: true });
+    feed.addEventListener("touchend", endPull, { passive: true, capture: true });
+    feed.addEventListener("touchcancel", function () {
+      if (pull && pull.active) setRecommendRefreshing(false);
+      pull = null;
+      hideTopTip();
+    }, { passive: true, capture: true });
   })();
   // Long-press 2x boost on the home feed (movement/scroll cancels the timer).
   var fBoost = makeBoost(function () { return feedVideo; }, feed, function (t) {
@@ -3253,6 +3322,14 @@
     if (activeFeed < 0 && feedItems.length) activate(0);
     setTimeout(notifyStartupReady, 4500);
   });
+  // Early-start watchdog: if the first play() is rejected while the WebView is
+  // still hidden behind the native splash, keep nudging until it starts.
+  var feedBootTicks = 0;
+  var feedBootTimer = setInterval(function () {
+    if (++feedBootTicks > 14) { clearInterval(feedBootTimer); return; }
+    if (castState.casting || activeFeed < 0) return;
+    if (feedWantPlay && feedVideo.paused && homeIsVisible() && !homePageCovered()) tryPlayFeed();
+  }, 700);
   // unmute feed audio on first user tap
   document.addEventListener("click", function () { feedVideo.muted = false; }, { once: true });
   // Android back button support
