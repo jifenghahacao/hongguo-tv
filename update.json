@@ -2,12 +2,12 @@
   "schema": 1,
   "variant": "standard",
   "package_name": "rocks.aston.hongguotv",
-  "version_code": 141,
-  "version_name": "1.0.41",
+  "version_code": 142,
+  "version_name": "1.0.42",
   "min_sdk": 23,
-  "size": 20107363,
-  "sha256": "cdf5b9d02dfda8dacb75f7d5c604f3b21b0e93dfb91e073c36bb9e741ed4c9fd",
-  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.41/hongguo-tv-1.0.41.apk",
-  "release_notes": "### 优化\n- 首页改回正常的上滑切换下一条视频；刷新推荐改为「下拉刷新」：在首部短剧画面从下往下滑即可换一批新推荐（自动避开当前剧集与已看/收藏/追更记录）\n- 下拉刷新增加加载动画：下拉时顶部「推荐」变成旋转的刷新图标并提示“松开刷新推荐”，松手后图标持续旋转直到新推荐加载完成；未拉到位松手会恢复“推荐”文字\n- 修复首次进入应用时首部短剧停在封面不播放：冷启动取流失败会自动重试，自动播放被暂时拦截时也会自动重试并带首启守护，加载超时自动重新取流，只有真正失败才提示用户",
-  "published_at": "2026-12-27T07:01:06.396873+00:00"
+  "size": 20107644,
+  "sha256": "09b00b7445b2fe0fcd36ae341d5dbd61cec29c717c9c68ee3d170e54ca12a47e",
+  "download_url": "https://github.com/jifenghahacao/hongguo-tv/releases/download/v1.0.42/hongguo-tv-1.0.42.apk",
+  "release_notes": "### 修复\n- 进一步修复首次启动进入首页时首部短剧只有封面不播放的问题：\n  - 自动播放判断改用真实播放事件，不再把播放失败的“未暂停”状态误认为正在播放，失败后会持续自动重试\n  - 取流请求增加 6 秒超时与自动重试，避免冷启动首个取流请求挂起时一直停在封面\n  - 首部短剧加载 4.5 秒仍无画面会自动重新取流，启动守护也按真实播放状态持续检查",
+  "published_at": "2026-12-27T11:37:53.832702+00:00"
 }
