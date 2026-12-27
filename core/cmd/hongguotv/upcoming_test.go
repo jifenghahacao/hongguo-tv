@@ -165,6 +165,31 @@ func TestUpcomingAllCalendarFailuresReportUnavailable(t *testing.T) {
 	}
 }
 
+func TestUpcomingSeedsOnlyFromExplicitFollows(t *testing.T) {
+	// Browsing history is not passed in at all: only explicit follows seed the
+	// watch list, and duplicates/unknown ids are ignored.
+	follows := []Drama{
+		{SeriesID: "8001", Title: "原创系列第一季"},
+		{SeriesID: "8001", Title: "原创系列第一季"},
+		{SeriesID: "", Title: "无编号系列第二季"},
+		{SeriesID: "7001", Title: "某某系列第二季"},
+	}
+	seeds, keys := upcomingSeedsFromFollows(follows)
+	if len(seeds) != 2 || seeds[0].SeriesID != "8001" || seeds[1].SeriesID != "7001" {
+		t.Fatalf("seeds = %+v", seeds)
+	}
+	if !keys[upcomingTitleKey("原创系列第一季")] || !keys[upcomingTitleKey("无编号系列第二季")] {
+		t.Fatalf("title keys = %+v", keys)
+	}
+	if keys[upcomingTitleKey("只看过没追的剧")] {
+		t.Fatal("watch history must not be treated as follow")
+	}
+	emptySeeds, emptyKeys := upcomingSeedsFromFollows(nil)
+	if len(emptySeeds) != 0 || len(emptyKeys) != 0 {
+		t.Fatalf("empty follows produced seeds=%+v keys=%+v", emptySeeds, emptyKeys)
+	}
+}
+
 func TestUpcomingTitleNormalization(t *testing.T) {
 	cases := map[string]string{
 		"摊牌了我真的有系统 第二季": "摊牌了我真的有系统",

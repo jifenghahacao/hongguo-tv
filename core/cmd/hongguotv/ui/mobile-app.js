@@ -285,6 +285,7 @@
   // ---------- sheet ----------
   var sheetWrap = $("#sheet-wrap"), sheetBody = $("#sheet-body");
   function openSheet(title, html) {
+    pauseFeedForOtherPage();
     $("#sheet-title").textContent = title;
     sheetBody.innerHTML = html;
     // Cinema panels slide in from the right; portrait keeps the bottom sheet.
@@ -292,17 +293,48 @@
     sheetWrap.classList.add("open");
     fadeImgs(sheetBody);
   }
-  function closeSheet() { sheetWrap.classList.remove("open"); castLock(false); loginSheetCleanup(); }
+  function closeSheet() { sheetWrap.classList.remove("open"); castLock(false); loginSheetCleanup(); resumeFeedFromOtherPage(); }
   $("#sheet-close").addEventListener("click", closeSheet);
   $("#sheet-mask").addEventListener("click", closeSheet);
 
   // ---------- tabs ----------
   var pages = { home: "#page-home", theater: "#page-theater", search: "#page-search", mine: "#page-mine" };
   var built = { theater: false, mine: false, search: false };
+  // Home feed audio must stop as soon as another page/overlay covers it, and
+  // only resume when the user actually returns to the home feed.
+  var homeResumePending = false;
+  function homeIsVisible() { return $("#page-home").classList.contains("active"); }
+  function homePageCovered() {
+    return $("#detail").classList.contains("open") || $("#player").classList.contains("open") ||
+      $("#upcoming-page").classList.contains("open") || $("#rank-page").classList.contains("open") ||
+      sheetWrap.classList.contains("open");
+  }
+  function feedWasActiveForResume() {
+    if (activeFeed < 0 || !feedItems[activeFeed]) return false;
+    if (!feedVideo.paused || feedWantPlay) return true;
+    // A loading video has no play overlay yet; a user-paused one does.
+    var pb = feedItems[activeFeed].el.querySelector(".fi-play");
+    return !(pb && pb.classList.contains("show"));
+  }
+  function pauseFeedForOtherPage() {
+    if (homeIsVisible() && feedWasActiveForResume()) homeResumePending = true;
+    feedWantPlay = false;
+    try { feedVideo.pause(); } catch (e) { }
+  }
+  function resumeFeedFromOtherPage() {
+    if (!homeResumePending || !homeIsVisible() || homePageCovered() || activeFeed < 0) return;
+    homeResumePending = false;
+    tryPlayFeed();
+  }
   function switchTab(name) {
+    var fromHome = homeIsVisible();
+    if (fromHome && name !== "home" && feedWasActiveForResume()) homeResumePending = true;
     Object.keys(pages).forEach(function (k) { $(pages[k]).classList.toggle("active", k === name); });
     document.querySelectorAll(".tabbar .tab").forEach(function (t) { t.classList.toggle("active", t.dataset.tab === name); });
-    if (name === "home") { feedVideo.muted = feedVideo.muted; if (activeFeed >= 0) tryPlayFeed(); }
+    if (name === "home") {
+      feedVideo.muted = feedVideo.muted;
+      if (activeFeed >= 0 && homeResumePending) { homeResumePending = false; tryPlayFeed(); }
+    }
     else { feedVideo.pause(); feedWantPlay = false; }
     if (!built[name] && pages[name]) {
       built[name] = true;
@@ -427,6 +459,9 @@
   // coldHist keeps the recent seen ids so every page request carries them in
   // filter_ids, not only the cold-start page.
   var coldSet = {}, coldTopups = 0, coldHist = [];
+  // The first upward swipe on the initial first drama replaces the pending
+  // recommendation batch with a freshly fetched one.
+  var homeRefreshArmed = true, homeRefreshBusy = false, feedRefreshSwipeAt = 0;
   function createFeedVideo() {
     var v = document.createElement("video");
     v.className = "fi-video";
@@ -460,6 +495,8 @@
         if (s.dataset.kind === "upcoming") { openUpcomingPage(); return; }
         if (s.dataset.kind === "theater") { switchTab("theater"); return; }
         if (s.classList.contains("on") && feedItems.length) return;
+        homeRefreshArmed = s.dataset.kind === "recommend";
+        homeResumePending = false;
         top.querySelectorAll(".fi-tabs span").forEach(function (x) { x.classList.toggle("on", x === s); });
         // Keep the currently playing drama out of the new list so the switch
         // is always visibly a different video.
@@ -737,9 +774,11 @@
     });
     // title → detail page; intro → full-intro sheet (card text is clamped)
     el.querySelector(".fi-title").addEventListener("click", function (e) {
+      if (Date.now() - feedRefreshSwipeAt < 500) return;
       e.stopPropagation(); openDetail(d);
     });
     el.querySelector(".fi-desc").addEventListener("click", function (e) {
+      if (Date.now() - feedRefreshSwipeAt < 500) return;
       e.stopPropagation();
       openSheet(d.title || "剧情简介", (d.intro ? '<div class="fi-full-intro">' + esc(d.intro) + "</div>" : "") +
         '<button class="fi-more-btn" id="fi-more-detail">查看完整详情 ›</button>' +
@@ -773,6 +812,7 @@
   }
   function activate(i) {
     if (i === activeFeed || !feedItems[i]) return;
+    if (i > 0) homeRefreshArmed = false;
     if (homeCmt) homeCmt.close(); // switching drama closes the comment panel
     activeFeed = i;
     var it = feedItems[i];
@@ -1102,6 +1142,7 @@
   }
   function tryPlayFeed() {
     if (castState.casting) { feedWantPlay = false; return; } // TV keeps playing, not the phone
+    if (!homeIsVisible() || homePageCovered()) { feedWantPlay = false; return; }
     feedWantPlay = true;
     var p = feedVideo.play();
     if (p && p.catch) p.catch(function () {
@@ -1226,6 +1267,11 @@
     var j = Math.round(feed.scrollTop / (feed.clientHeight || 1));
     if (j !== activeFeed) activate(j);
   }
+  // Once the user moves off the first card, an upward swipe is normal
+  // next-drama navigation again.
+  feed.addEventListener("scroll", function () {
+    if (feed.scrollTop > 4) homeRefreshArmed = false;
+  }, { passive: true });
   feed.addEventListener("scroll", function () {
     var h = feed.clientHeight || 1;
     var i = Math.round(feed.scrollTop / h);
@@ -1248,6 +1294,140 @@
     }
     if (i >= feedItems.length - 2) loadFeed();
   }, { passive: true });
+
+  // Swipe up on the very first drama right after entering home to fetch and
+  // play a fresh recommendation batch (armed once per fresh 推荐 feed; later
+  // swipes behave as normal next-drama navigation).
+  async function refreshHomeFeed() {
+    if (homeRefreshBusy) return;
+    homeRefreshBusy = true;
+    homeRefreshArmed = false;
+    showTopTip("正在刷新推荐…", 0);
+    try {
+      var cur = (activeFeed >= 0 && feedItems[activeFeed] && feedItems[activeFeed].d) || null;
+      var hist = [];
+      try { hist = (await getJSON("/api/v1/feed-history")).items || []; } catch (e) { }
+      try {
+        var lib = await getJSON("/api/v1/library");
+        (lib.entries || []).forEach(function (en) {
+          var id = en.drama && en.drama.series_id;
+          if (id && (en.favorite_at || en.last_played_at)) hist.push(id);
+        });
+      } catch (e) { }
+      Object.keys(pager.shown).forEach(function (id) { hist.push(id); });
+      if (cur && cur.series_id) hist.push(cur.series_id);
+      var seenHist = {};
+      hist = hist.filter(function (id) { if (!id || seenHist[id]) return false; seenHist[id] = 1; return true; });
+
+      var batch = null, meta = null;
+      for (var attempt = 0; attempt < 3 && !batch; attempt++) {
+        var used = settings.feedOffsets || [];
+        var cand = [];
+        for (var t = 0; t < 36; t++) if (used.indexOf(t) < 0) cand.push(t);
+        if (!cand.length) { used = []; for (t = 0; t < 36; t++) cand.push(t); }
+        var page = cand[Math.floor(Math.random() * cand.length)];
+        settings.feedOffsets = used.concat([page]).slice(-24); saveSettings();
+        var sid = String(Math.floor(Math.random() * 9e14) + 1e14);
+        var q = { offset: String(8 * page), session_id: sid, shown: hist.slice(0, 150).join(",") };
+        if (imprQueue.length) {
+          q.impressions = JSON.stringify(imprQueue.map(function (x) {
+            return { content_type: "VideoSeries", filter_id_map: { series_id: x.s, item_id: x.i }, rec_group_id: x.i };
+          }));
+        }
+        var d = await getJSON("/api/v1/lists/recommend", q);
+        var items = (d.items || []).filter(function (x) {
+          return x && x.series_id && !seenHist[x.series_id] && (!cur || x.series_id !== cur.series_id);
+        });
+        if (items.length) {
+          batch = items;
+          meta = {
+            session: d.session_id || sid,
+            offset: d.next_offset ? d.next_offset : Number(q.offset) + (d.items || []).length,
+            done: !d.has_more
+          };
+        }
+      }
+      if (!batch) throw new Error("empty");
+      if (activeFeed !== 0 || !homeIsVisible() || homePageCovered()) {
+        hideTopTip();
+        homeRefreshBusy = false;
+        return;
+      }
+      // Swap the visible list atomically once the fresh batch is ready.
+      feedWantPlay = false;
+      playToken++;
+      clearTimeout(feedJumpTimer);
+      try { feedVideo.pause(); } catch (e) { }
+      feedVideo.remove(); fiSeekEl.remove();
+      feedVideoB.remove(); feedVideoB.removeAttribute("src"); feedVideoB.load(); feedVideoB.dataset.previd = "";
+      feed.innerHTML = "";
+      feedItems = []; activeFeed = -1; feed.scrollTop = 0; feedLastIdx = 0; imprQueue = [];
+      pager.kind = "recommend";
+      pager.session = meta.session;
+      pager.offset = meta.offset;
+      pager.loading = false;
+      pager.done = meta.done;
+      pager.shown = {};
+      pager.renews = 0;
+      pager.emptyPages = 0;
+      pager.relaxed = false;
+      coldTopups = 0;
+      coldSet = {};
+      hist.forEach(function (id) { coldSet[id] = 1; });
+      coldHist = hist.slice(0, 150);
+      batch.forEach(addFeedItem);
+      pushShown(batch.map(function (x) { return x.series_id; }));
+      hideTopTip();
+      toast("已刷新推荐");
+      if (feedItems.length) activate(0); else loadFeed();
+    } catch (e) {
+      hideTopTip();
+      toast("刷新失败，请稍后重试");
+      if (activeFeed === 0 && homeIsVisible() && !homePageCovered()) homeRefreshArmed = true;
+    }
+    homeRefreshBusy = false;
+  }
+
+  (function () {
+    var start = null;
+    function canRefresh() {
+      return homeRefreshArmed && !homeRefreshBusy && activeFeed === 0 && feed.scrollTop <= 2 && feedItems.length > 0;
+    }
+    feed.addEventListener("touchstart", function (e) {
+      start = null;
+      if (!canRefresh() || e.touches.length !== 1) return;
+      if (e.target.closest("button, input, .fi-seek, .fi-side, .fi-top, .fi-danmaku, .home-cmt")) return;
+      start = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), active: false };
+    }, { passive: true, capture: true });
+    feed.addEventListener("touchmove", function (e) {
+      if (!start || e.touches.length !== 1) return;
+      if (typeof fBoost !== "undefined" && fBoost && (fBoost.isBoosting() || fBoost.recent())) { start = null; hideTopTip(); return; }
+      if (Date.now() - start.t > 1100) { start = null; hideTopTip(); return; }
+      var dx = e.touches[0].clientX - start.x, dy = e.touches[0].clientY - start.y;
+      if (!start.active) {
+        if (dy < -10 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+          start.active = true;
+          showTopTip("继续上滑 · 松开刷新推荐", 0);
+        } else if (Math.abs(dx) > 12 || dy > 12) { start = null; return; }
+      }
+      if (start.active) {
+        e.preventDefault();
+        if (dy <= -70) showTopTip("松开刷新推荐", 0);
+      }
+    }, { passive: false, capture: true });
+    function endGesture(e) {
+      if (!start) return;
+      var p = e.changedTouches && e.changedTouches[0];
+      var dx = p ? p.clientX - start.x : 0, dy = p ? p.clientY - start.y : 0;
+      var hit = start.active && dy <= -70 && Math.abs(dy) > Math.abs(dx) * 1.1;
+      if (start.active) feedRefreshSwipeAt = Date.now();
+      start = null;
+      hideTopTip();
+      if (hit) refreshHomeFeed();
+    }
+    feed.addEventListener("touchend", endGesture, { passive: true, capture: true });
+    feed.addEventListener("touchcancel", function () { start = null; hideTopTip(); }, { passive: true, capture: true });
+  })();
   // Long-press 2x boost on the home feed (movement/scroll cancels the timer).
   var fBoost = makeBoost(function () { return feedVideo; }, feed, function (t) {
     return t.closest("button, input, a, .fi-seek, .fi-side, .fi-info, .fi-top, .home-cmt");
@@ -1377,6 +1557,7 @@
         .then(function (info) { seed.path = info.path; seed.quality = info.quality || ""; seed.loading = false; return seed; })
         .catch(function () { if (epCache[seedKey] === seed) delete epCache[seedKey]; });
     }
+    if (homeIsVisible() && feedWasActiveForResume()) homeResumePending = true;
     feedVideo.pause(); feedWantPlay = false;
     player.classList.add("open"); $("#tabbar").classList.add("hidden");
     tickClock(); clearInterval(clockTimer); clockTimer = setInterval(tickClock, 15000);
@@ -2131,6 +2312,7 @@
   var detailEl = $("#detail"), detailDrama = null;
   function openDetail(d) {
     if (!d) { closeDetail(); return; }
+    pauseFeedForOtherPage();
     detailDrama = d;
     $("#d-head-title").textContent = d.title || "";
     $("#d-name").textContent = d.title || "";
@@ -2207,13 +2389,16 @@
   }
   function closeDetail() {
     detailEl.classList.remove("open"); detailDrama = null;
-    $("#tabbar").classList.remove("hidden");
+    if (!homePageCovered()) $("#tabbar").classList.remove("hidden");
     if (activeFeed >= 0) {
       var it = feedItems[activeFeed];
       it.el.querySelector(".fi-scene").appendChild(feedVideo);
-    it.el.appendChild(fiSeekEl);
+      it.el.appendChild(fiSeekEl);
       feedVideo.classList.add("playing");
-      if (!feedVideo.getAttribute("src")) resolveFeedPlay(it.d, it.vid, it); else tryPlayFeed();
+      if (homeIsVisible() && !homePageCovered() && homeResumePending) {
+        homeResumePending = false;
+        if (!feedVideo.getAttribute("src")) resolveFeedPlay(it.d, it.vid, it); else tryPlayFeed();
+      }
     }
   }
   $("#d-back").addEventListener("click", closeDetail);
@@ -2292,6 +2477,7 @@
     return l.replace("热度排行", "").replace("排行", "").replace("榜", "") + "榜";
   }
   async function openRankPage() {
+    pauseFeedForOtherPage();
     $("#rank-page").classList.add("open");
     $("#tabbar").classList.add("hidden");
     bindPullRefresh(document.querySelector(".rp-body"), function () { if (rankSel) selectRank(rankSel); });
@@ -2324,12 +2510,13 @@
     var on = el.querySelector(".rp-chip.on");
     if (on) on.scrollIntoView({ inline: "center", block: "nearest" });
   }
-  function closeRankPage() {
+  function closeRankPage(skipResume) {
     $("#rank-page").classList.remove("open");
-    $("#tabbar").classList.remove("hidden");
+    if (!homePageCovered()) $("#tabbar").classList.remove("hidden");
+    if (!skipResume) resumeFeedFromOtherPage();
   }
-  $("#rp-back").addEventListener("click", closeRankPage);
-  $("#rp-search").addEventListener("click", function () { closeRankPage(); switchTab("search"); });
+  $("#rp-back").addEventListener("click", function () { closeRankPage(); });
+  $("#rp-search").addEventListener("click", function () { homeResumePending = false; closeRankPage(true); switchTab("search"); });
 
   // ---------- upcoming week (首页顶部「即将更新」) ----------
   var upData = null, upDay = 0, upLoadSeq = 0;
@@ -2402,7 +2589,7 @@
     var wEl = $("#up-watch");
     if (watching.length) {
       wEl.style.display = "";
-      wEl.innerHTML = '<div class="up-watch-title">你追的剧即将更新<small>根据观看历史 / 追更优先展示</small></div><div class="up-watch-list">' + watching.map(function (it, i) {
+      wEl.innerHTML = '<div class="up-watch-title">你追的剧即将更新<small>根据「我的追更」展示</small></div><div class="up-watch-list">' + watching.map(function (it, i) {
         return '<div class="up-watch-card" data-i="' + i + '">' + upcomingCoverHTML(it) + '<div class="uw-t">' + esc(it.title || "剧集") + '</div><div class="uw-s">' + esc(it.subtitle || upcomingPublishLabel(it)) + "</div></div>";
       }).join("") + "</div>";
       wEl.querySelectorAll(".up-watch-card").forEach(function (card) {
@@ -2437,17 +2624,19 @@
     fadeImgs(list);
   }
   function openUpcomingPage() {
+    pauseFeedForOtherPage();
     $("#upcoming-page").classList.add("open");
     $("#tabbar").classList.add("hidden");
     bindPullRefresh($("#up-body"), function () { loadUpcoming(); });
     if (upData) renderUpcoming(); else loadUpcoming();
   }
-  function closeUpcomingPage() {
+  function closeUpcomingPage(skipResume) {
     $("#upcoming-page").classList.remove("open");
-    $("#tabbar").classList.remove("hidden");
+    if (!homePageCovered()) $("#tabbar").classList.remove("hidden");
+    if (!skipResume) resumeFeedFromOtherPage();
   }
-  $("#up-back").addEventListener("click", closeUpcomingPage);
-  $("#up-search").addEventListener("click", function () { closeUpcomingPage(); switchTab("search"); });
+  $("#up-back").addEventListener("click", function () { closeUpcomingPage(); });
+  $("#up-search").addEventListener("click", function () { homeResumePending = false; closeUpcomingPage(true); switchTab("search"); });
   async function selectRank(o) {
     $("#rp-list").innerHTML = skRank(6);
     document.querySelector(".rp-body").scrollTop = 0;

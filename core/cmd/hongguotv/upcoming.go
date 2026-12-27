@@ -144,55 +144,48 @@ func upcomingLooksLikeSeries(title string) bool {
 	return upcomingSeasonSuffix.MatchString(s) || upcomingTrailingNum.MatchString(s)
 }
 
-// upcomingWatchSeeds prefers explicit local follows, then recently watched or
-// favourited dramas, capped so the page stays responsive.
-func (s *server) upcomingWatchSeeds() ([]upcomingWatchSeed, map[string]bool) {
+const upcomingFollowSeedLimit = 8
+
+// upcomingSeedsFromFollows only trusts explicit follows ("我的追更"): browsing
+// or watching a drama once must never label its next season as "你追的剧更新".
+// Every followed title contributes a fallback title key; the first few series
+// ids also query the full season list.
+func upcomingSeedsFromFollows(follows []Drama) ([]upcomingWatchSeed, map[string]bool) {
 	keys := map[string]bool{}
-	var ordered []upcomingWatchSeed
+	ordered := make([]upcomingWatchSeed, 0, upcomingFollowSeedLimit)
 	seen := map[string]bool{}
-	add := func(d Drama, seed bool) {
+	for _, d := range follows {
 		if k := upcomingTitleKey(d.Title); k != "" {
 			keys[k] = true
 		}
-		if !seed || !validID(d.SeriesID) || d.SeriesID == "0" || seen[d.SeriesID] {
-			return
+		if len(ordered) >= upcomingFollowSeedLimit || !validID(d.SeriesID) || d.SeriesID == "0" || seen[d.SeriesID] {
+			continue
 		}
 		seen[d.SeriesID] = true
 		ordered = append(ordered, upcomingWatchSeed{SeriesID: d.SeriesID, Title: d.Title})
 	}
-	if s.followStore != nil {
-		for _, d := range s.followStore.snapshot() {
-			if len(ordered) >= 4 {
-				// Still collect titles lower down via library below.
-				break
-			}
-			add(d, true)
-		}
-	}
-	if s.libraryStore != nil {
-		entries := s.libraryStore.snapshot().Entries
-		sort.SliceStable(entries, func(i, j int) bool {
-			return upcomingLibraryActivity(entries[i]) > upcomingLibraryActivity(entries[j])
-		})
-		for i, en := range entries {
-			add(en.Drama, i < 12)
-		}
-	}
-	if len(ordered) > 8 {
-		ordered = ordered[:8]
-	}
 	return ordered, keys
 }
 
-func upcomingLibraryActivity(en LibraryEntry) int64 {
-	best := en.LastPlayedAt
-	if en.FavoriteAt > best {
-		best = en.FavoriteAt
+// upcomingWatchSeeds merges local follows with the logged-in account's follow
+// list (when available). Local follows keep their order; remote-only follows
+// are appended so existing account relationships still work after reinstall.
+func (s *server) upcomingWatchSeeds(ctx context.Context) ([]upcomingWatchSeed, map[string]bool) {
+	var local []Drama
+	if s.followStore != nil {
+		local = s.followStore.snapshot()
 	}
-	if en.LikedAt > best {
-		best = en.LikedAt
+	var remote []Drama
+	if s.accounts != nil {
+		if c, _, err := s.accounts.listClient(true); err == nil {
+			fctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			if res, err := c.FollowUpdates(fctx, url.Values{"cursor": {""}}); err == nil {
+				remote = res.Items
+			}
+			cancel()
+		}
 	}
-	return best
+	return upcomingSeedsFromFollows(mergeLocalFollows(local, remote))
 }
 
 func upcomingSeedSignature(seeds []upcomingWatchSeed, keys map[string]bool) string {
@@ -487,7 +480,7 @@ func (s *server) upcoming(w http.ResponseWriter, r *http.Request) {
 		}
 		start = parsed
 	}
-	seeds, watchKeys := s.upcomingWatchSeeds()
+	seeds, watchKeys := s.upcomingWatchSeeds(r.Context())
 	cacheKey := start.Format("20060102") + "|" + upcomingSeedSignature(seeds, watchKeys)
 	if cached, ok := s.upcomingCache.get(cacheKey, 10*time.Minute); ok {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": cached})
